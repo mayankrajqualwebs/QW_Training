@@ -152,5 +152,42 @@ def main():
     print("\nAll embedding tests passed!")
 
 
+    from app.services.documents.search import (
+        search_similar_chunks,
+    )
+
+    # Use the actual text of the stored chunk
+    # as a reliable initial retrieval test.
+    query = embedded_document.chunks[0].text
+
+    results = search_similar_chunks(
+        query=query,
+        top_k=3,
+        document_id=embedded_document.document_id,
+    )
+
+    print("\nStage 12: Semantic Search")
+    print(f"Query: {query[:100]}...")
+    print(f"Results found: {len(results)}")
+
+    for result in results:
+        print("\n--- Search Result ---")
+        print(f"Document: {result['document_name']}")
+        print(f"Chunk ID: {result['chunk_id']}")
+        print(f"Chunk index: {result['chunk_index']}")
+        print(f"Similarity: {result['similarity']:.4f}")
+        print(f"Text: {result['text'][:200]}")
+
+    assert len(results) > 0
+
+    assert (
+        str(results[0]["chunk_id"])
+        == str(embedded_document.chunks[0].chunk_id)
+    )
+
+    print("\nAll semantic search tests passed!")
+
+
+
 if __name__ == "__main__":
     main()
