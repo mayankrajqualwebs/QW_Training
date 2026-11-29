@@ -142,3 +142,36 @@ class EnrichedDocument:
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
+
+@dataclass
+class EmbeddedChunk:
+    chunk_id: int
+    chunk_index: int
+    text: str
+
+    document_id: str
+    document_name: str
+    document_type: str
+
+    section_path: list[str] = field(default_factory=list)
+    source_block_indices: list[int] = field(default_factory=list)
+    page_numbers: list[int] = field(default_factory=list)
+    content_types: list[str] = field(default_factory=list)
+
+    embedding: list[float] = field(default_factory=list)
+    embedding_model: str = ""
+
+    metadata: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass
+class EmbeddedDocument:
+    document_id: str
+    document_name: str
+    document_type: str
+
+    chunks: list[EmbeddedChunk] = field(default_factory=list)
+    metadata: dict[str, Any] = field(default_factory=dict)
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
