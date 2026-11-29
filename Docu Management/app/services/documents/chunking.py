@@ -121,6 +121,61 @@ def create_chunk(
     )
 
 
+def split_table(
+    text: str,
+    max_chars: int,
+) -> list[str]:
+    """
+    Split a flattened table by newline-separated rows.
+    A single oversized row is split as a fallback.
+    """
+    rows = [
+        row.strip()
+        for row in text.splitlines()
+        if row.strip()
+    ]
+
+    if not rows:
+        return [text.strip()] if text.strip() else []
+
+    chunks: list[str] = []
+    current_rows: list[str] = []
+    current_chars = 0
+
+    for row in rows:
+        row_size = len(row) + (1 if current_rows else 0)
+
+        if current_rows and current_chars + row_size > max_chars:
+            chunks.append("\n".join(current_rows))
+            current_rows = []
+            current_chars = 0
+
+        if len(row) > max_chars:
+            if current_rows:
+                chunks.append("\n".join(current_rows))
+                current_rows = []
+                current_chars = 0
+
+            chunks.extend(
+                split_text(
+                    row,
+                    max_chars=max_chars,
+                    overlap_chars=0,
+                )
+            )
+            continue
+
+        current_rows.append(row)
+        current_chars += len(row) + (
+            1 if len(current_rows) > 1 else 0
+        )
+
+    if current_rows:
+        chunks.append("\n".join(current_rows))
+
+    return chunks
+
+
 def chunk_document(
     document: ParsedDocument,
     config: ChunkingConfig | None = None,
@@ -234,10 +289,9 @@ def chunk_document(
             if item.content_type == "table":
                 flush()
 
-                table_pieces = split_text(
+                table_pieces = split_table(
                     text,
                     max_chars=config.max_chars,
-                    overlap_chars=0,
                 )
 
                 for table_piece in table_pieces:
