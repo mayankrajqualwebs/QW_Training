@@ -17,3 +17,5 @@ docx
 rich
 pytesseract
 sentence-transformers
+pgvector
+psycopg[binary]

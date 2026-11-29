@@ -106,6 +106,24 @@ def main():
     print("Document:", embedded_document.document_name)
     print("Embedded chunks:", len(embedded_document.chunks))
 
+        # Stage 11: Vector Storage
+    from app.services.documents.storage import (
+        store_embedded_document,
+    )
+
+    stored_count = store_embedded_document(
+        embedded_document
+    )
+
+    print("\nStage 11: Vector Storage")
+    print(f"Stored chunks: {stored_count}")
+
+    assert stored_count == len(
+        embedded_document.chunks
+    )
+
+    print("All storage tests passed!")
+    
     # --------------------------------------------------
     # Validation
     # --------------------------------------------------
