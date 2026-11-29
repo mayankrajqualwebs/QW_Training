@@ -87,3 +87,28 @@ class ParsedDocument:
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
+
+
+@dataclass
+class DocumentChunk:
+    chunk_id: int
+    text: str
+    section_path: list[str]
+
+    chunk_index: int
+    source_block_indices: list[int] = field(default_factory=list)
+    page_numbers: list[int] = field(default_factory=list)
+    content_types: list[str] = field(default_factory=list)
+
+    metadata: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass
+class ChunkedDocument:
+    document_name: str
+    document_type: str
+    chunks: list[DocumentChunk] = field(default_factory=list)
+    metadata: dict[str, Any] = field(default_factory=dict)
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
