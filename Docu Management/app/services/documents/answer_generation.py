@@ -1,6 +1,7 @@
 
 import os
 from typing import Any
+import time
 
 from dotenv import load_dotenv
 from google import genai
@@ -63,7 +64,15 @@ def generate_grounded_answer(
             "GEMINI_MODEL is missing from environment."
         )
 
-    client = genai.Client(api_key=api_key)
+    client = genai.Client(
+        api_key=api_key,
+        http_options=types.HttpOptions(
+            timeout=120_000,
+            retry_options=types.HttpRetryOptions(
+                attempts=1,
+            ),
+        ),
+    )      
 
     system_instruction = """
 You are a document-grounded question answering assistant.
@@ -97,6 +106,7 @@ Write a grounded answer with source citations.
 """
 
     try:
+        start_time = time.perf_counter()
         response = client.models.generate_content(
             model=selected_model,
             contents=prompt,
@@ -105,6 +115,11 @@ Write a grounded answer with source citations.
                 temperature=0.2,
                 max_output_tokens=1500,
             ),
+        )
+        generation_time = time.perf_counter() - start_time
+
+        print(
+            f"Gemini generation time: {generation_time:.2f} seconds"
         )
 
         answer = (response.text or "").strip()
