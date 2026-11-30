@@ -15,6 +15,7 @@ def search_similar_chunks(
     query: str,
     top_k: int = 5,
     document_id: str | None = None,
+    document_ids: list[str] | None = None,
     database_url: str | None = None,
     config: EmbeddingConfig | None = None,
 ) -> list[dict]:
@@ -38,6 +39,16 @@ def search_similar_chunks(
     if top_k < 1:
         raise ValueError("top_k must be at least 1.")
 
+    if document_id is not None and document_ids is not None:
+        raise ValueError(
+            "Use either document_id or document_ids, not both."
+        )
+
+    document_uuids = (
+        [UUID(str(item)) for item in document_ids]
+        if document_ids is not None
+        else None
+    )
     config = config or EmbeddingConfig()
 
     database_url = (
@@ -108,6 +119,10 @@ def search_similar_chunks(
                     %s::uuid IS NULL
                     OR dc.document_id = %s::uuid
                 )
+                AND (
+                    %s::uuid[] IS NULL
+                    OR dc.document_id = ANY(%s::uuid[])
+                )
                 ORDER BY
                     dc.embedding <=> %s::vector
                 LIMIT %s
@@ -116,6 +131,8 @@ def search_similar_chunks(
                     vector_string,
                     document_uuid,
                     document_uuid,
+                    document_uuids,
+                    document_uuids,
                     vector_string,
                     top_k,
                 ),
