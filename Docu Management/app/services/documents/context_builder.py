@@ -11,10 +11,10 @@ def build_rag_context(
 
     Args:
         search_results: Ranked results from search_similar_chunks().
-        max_context_chars: Maximum characters in the context.
+        max_context_chars: Maximum characters allowed in context.
 
     Returns:
-        Dictionary containing formatted context and sources.
+        Dictionary containing formatted context and source metadata.
     """
 
     if max_context_chars < 1:
@@ -22,15 +22,13 @@ def build_rag_context(
             "max_context_chars must be at least 1."
         )
 
-    context_parts = []
-    sources = []
-    used_chunks = 0
-    current_length = 0
+    context_parts: list[str] = []
+    sources: list[dict[str, Any]] = []
 
-    for rank, result in enumerate(
-        search_results,
-        start=1,
-    ):
+    current_length = 0
+    used_chunks = 0
+
+    for rank, result in enumerate(search_results, start=1):
         text = result.get("text", "").strip()
 
         if not text:
@@ -68,12 +66,11 @@ def build_rag_context(
 
         chunk_content = (
             f"{source_header}\n"
-            f"{text}\n"
+            f"{text}"
         )
 
-        separator_length = (
-            2 if context_parts else 0
-        )
+        separator = "\n\n" if context_parts else ""
+        separator_length = len(separator)
 
         remaining_budget = (
             max_context_chars
@@ -84,32 +81,23 @@ def build_rag_context(
         if remaining_budget <= 0:
             break
 
-        # Do not silently exceed the context budget.
+        truncated = False
+
+        # Include a partial chunk only when necessary.
         if len(chunk_content) > remaining_budget:
-            # If this is the first source, include a
-            # truncated version so context isn't empty.
-            if not context_parts:
-                chunk_content = (
-                    chunk_content[:remaining_budget]
-                )
-                context_parts.append(chunk_content)
-                used_chunks += 1
+            chunk_content = chunk_content[:remaining_budget]
+            truncated = True
 
-                sources.append({
-                    "source_id": source_id,
-                    "document_name": document_name,
-                    "chunk_index": chunk_index,
-                    "page_numbers": page_numbers,
-                    "similarity": similarity,
-                    "truncated": True,
-                })
-
+        if not chunk_content:
             break
 
-        context_parts.append(chunk_content)
+        context_parts.append(
+            separator + chunk_content
+        )
+
         current_length += (
-            len(chunk_content)
-            + separator_length
+            separator_length
+            + len(chunk_content)
         )
 
         used_chunks += 1
@@ -120,10 +108,14 @@ def build_rag_context(
             "chunk_index": chunk_index,
             "page_numbers": page_numbers,
             "similarity": similarity,
-            "truncated": False,
+            "truncated": truncated,
         })
 
-    context = "\n\n".join(context_parts)
+        # Stop after including a truncated chunk.
+        if truncated:
+            break
+
+    context = "".join(context_parts)
 
     return {
         "context": context,
