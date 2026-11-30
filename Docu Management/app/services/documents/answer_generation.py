@@ -67,9 +67,9 @@ def generate_grounded_answer(
     client = genai.Client(
         api_key=api_key,
         http_options=types.HttpOptions(
-            timeout=300000,
+            timeout=30000,
             retry_options=types.HttpRetryOptions(
-                attempts=1,
+                attempts=2,
             ),
         ),
     )      
@@ -105,35 +105,53 @@ USER QUESTION:
 Write a grounded answer with source citations.
 """
 
+    models_to_try = [selected_model]
+    for fallback in ["gemini-2.5-flash", "gemini-2.0-flash"]:
+        if fallback not in models_to_try:
+            models_to_try.append(fallback)
+
+    last_error = None
     try:
-        start_time = time.perf_counter()
-        response = client.models.generate_content(
-            model=selected_model,
-            contents=prompt,
-            config=types.GenerateContentConfig(
-                system_instruction=system_instruction,
-                temperature=0.2,
-                max_output_tokens=1500,
-            ),
-        )
-        generation_time = time.perf_counter() - start_time
+        for current_model in models_to_try:
+            try:
+                start_time = time.perf_counter()
+                response = client.models.generate_content(
+                    model=current_model,
+                    contents=prompt,
+                    config=types.GenerateContentConfig(
+                        system_instruction=system_instruction,
+                        temperature=0.2,
+                        max_output_tokens=1500,
+                    ),
+                )
+                generation_time = time.perf_counter() - start_time
 
-        print(
-            f"Gemini generation time: {generation_time:.2f} seconds"
-        )
+                print(
+                    f"Gemini generation time ({current_model}): {generation_time:.2f} seconds"
+                )
 
-        answer = (response.text or "").strip()
+                answer = (response.text or "").strip()
 
-        if not answer:
-            raise RuntimeError(
-                "Gemini returned an empty response."
-            )
+                if not answer:
+                    raise RuntimeError(
+                        "Gemini returned an empty response."
+                    )
 
-        return {
-            "answer": answer,
-            "sources": sources,
-            "model": selected_model,
-        }
+                return {
+                    "answer": answer,
+                    "sources": sources,
+                    "model": current_model,
+                }
+            except Exception as e:
+                last_error = e
+                # If high demand or 503, try next fallback model
+                if "503" in str(e) or "high demand" in str(e).lower():
+                    print(f"Warning: {current_model} busy/unavailable. Falling back to next model...")
+                    continue
+                raise e
+
+        if last_error:
+            raise last_error
 
     finally:
         client.close()

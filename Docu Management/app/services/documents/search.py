@@ -8,6 +8,7 @@ from app.services.documents.embedding import (
     EmbeddingConfig,
     load_embedding_model,
 )
+from app.services.documents.reranking import rerank_chunks
 
 
 def search_similar_chunks(
@@ -18,25 +19,30 @@ def search_similar_chunks(
     organization_id: str | None = None,
     project_id: str | None = None,
     search_mode: str = "hybrid",
+    rerank: bool = True,
+    reranker_model: str | None = None,
     rrf_k: int = 60,
     candidate_limit: int | None = None,
     database_url: str | None = None,
     config: EmbeddingConfig | None = None,
 ) -> list[dict]:
     """
-    Search stored document chunks using Hybrid Search (Dense vector + BM25 Full-Text Search via RRF)
-    or standard pure vector / text search.
+    Search stored document chunks using 2-Stage Retrieval:
+    Stage 1: Hybrid Search (Dense vector + BM25 Full-Text Search via RRF).
+    Stage 2: Cross-Encoder precision reranking over the top candidates.
 
     Args:
         query: Natural-language search query or keyword phrase.
-        top_k: Maximum number of results to return.
+        top_k: Maximum number of final results to return.
         document_id: Optional document-specific filter.
         document_ids: Optional list of document-specific filters.
         organization_id: Optional organization-level isolation filter.
         project_id: Optional project-level isolation filter.
         search_mode: "hybrid" (default, Dense + BM25 with RRF), "vector" (pure vector), or "text" (pure BM25).
+        rerank: Whether to apply Stage 2 Cross-Encoder reranking (default: True).
+        reranker_model: Optional custom Cross-Encoder model name.
         rrf_k: Smoothing constant for Reciprocal Rank Fusion (standard default: 60).
-        candidate_limit: Number of candidates to gather from each search mode prior to fusion (default: top_k * 4, min 30).
+        candidate_limit: Number of candidates to retrieve from database prior to reranking / fusion.
         database_url: Optional PostgreSQL connection URL.
         config: Embedding configuration.
 
@@ -95,7 +101,15 @@ def search_similar_chunks(
         )
 
     clean_query = query.strip()
-    candidates_count = candidate_limit or max(top_k * 4, 30)
+
+    # If reranking is enabled, retrieve a larger pool of candidates from the database
+    # to feed into the cross-encoder for fine-grained re-scoring.
+    if rerank:
+        candidates_count = candidate_limit or max(top_k * 5, 25)
+    else:
+        candidates_count = candidate_limit or top_k
+
+    db_fetch_limit = candidates_count
 
     # -------------------------------------------------------------------------
     # 1. Compute query vector if needed (hybrid or vector mode)
@@ -117,7 +131,7 @@ def search_similar_chunks(
         vector_string = str(query_embedding.tolist())
 
     # -------------------------------------------------------------------------
-    # 2. Execute Search Query based on search_mode
+    # 2. Stage 1: Candidate Retrieval from PostgreSQL
     # -------------------------------------------------------------------------
     with psycopg.connect(
         database_url,
@@ -242,7 +256,7 @@ def search_similar_chunks(
                         ON d.chunk_id = s.chunk_id AND d.document_id = s.document_id
                     ORDER BY
                         rrf_score DESC
-                    LIMIT %(top_k)s
+                    LIMIT %(fetch_limit)s
                     """,
                     {
                         "vector_string": vector_string,
@@ -253,7 +267,7 @@ def search_similar_chunks(
                         "document_uuids": document_uuids,
                         "candidate_limit": candidates_count,
                         "rrf_k": rrf_k,
-                        "top_k": top_k,
+                        "fetch_limit": db_fetch_limit,
                     },
                 )
                 results = cursor.fetchall()
@@ -297,7 +311,7 @@ def search_similar_chunks(
                     )
                     ORDER BY
                         dc.embedding <=> %(vector_string)s::vector
-                    LIMIT %(top_k)s
+                    LIMIT %(fetch_limit)s
                     """,
                     {
                         "vector_string": vector_string,
@@ -305,7 +319,7 @@ def search_similar_chunks(
                         "proj_uuid": proj_uuid,
                         "document_uuid": document_uuid,
                         "document_uuids": document_uuids,
-                        "top_k": top_k,
+                        "fetch_limit": db_fetch_limit,
                     },
                 )
                 results = cursor.fetchall()
@@ -351,7 +365,7 @@ def search_similar_chunks(
                     AND dc.search_vector @@ websearch_to_tsquery('english', %(query_text)s)
                     ORDER BY
                         text_rank DESC
-                    LIMIT %(top_k)s
+                    LIMIT %(fetch_limit)s
                     """,
                     {
                         "query_text": clean_query,
@@ -359,7 +373,7 @@ def search_similar_chunks(
                         "proj_uuid": proj_uuid,
                         "document_uuid": document_uuid,
                         "document_uuids": document_uuids,
-                        "top_k": top_k,
+                        "fetch_limit": db_fetch_limit,
                     },
                 )
                 results = cursor.fetchall()
@@ -370,7 +384,6 @@ def search_similar_chunks(
         rrf_score = result.get("rrf_score")
         text_rank = result.get("text_rank")
 
-        # Provide a reliable fallback similarity score for downstream stages
         effective_similarity = (
             float(raw_similarity)
             if raw_similarity is not None
@@ -396,4 +409,15 @@ def search_similar_chunks(
 
         formatted_results.append(item)
 
-    return formatted_results
+    # -------------------------------------------------------------------------
+    # 3. Stage 2: Cross-Encoder Reranking
+    # -------------------------------------------------------------------------
+    if rerank and formatted_results:
+        return rerank_chunks(
+            query=clean_query,
+            chunks=formatted_results,
+            top_k=top_k,
+            model_name=reranker_model,
+        )
+
+    return formatted_results[:top_k]
