@@ -188,6 +188,9 @@ def embed_enriched_document(
             document_name=chunk.document_name,
             document_type=chunk.document_type,
 
+            organization_id=getattr(chunk, "organization_id", None),
+            project_id=getattr(chunk, "project_id", None),
+
             section_path=list(
                 chunk.section_path
             ),
@@ -240,6 +243,8 @@ def embed_enriched_document(
         document_id=enriched_document.document_id,
         document_name=enriched_document.document_name,
         document_type=enriched_document.document_type,
+        organization_id=getattr(enriched_document, "organization_id", None),
+        project_id=getattr(enriched_document, "project_id", None),
         chunks=embedded_chunks,
         metadata=document_metadata,
     )

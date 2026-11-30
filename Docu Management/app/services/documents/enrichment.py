@@ -13,11 +13,15 @@ PIPELINE_VERSION = "0.1.0"
 def enrich_document_metadata(
     chunked_document: ChunkedDocument,
     document_id: str | None = None,
+    organization_id: str | None = None,
+    project_id: str | None = None,
 ) -> EnrichedDocument:
     document_id = document_id or str(uuid4())
 
     document_metadata = {
         "pipeline_version": PIPELINE_VERSION,
+        "organization_id": organization_id,
+        "project_id": project_id,
         "chunk_count": len(chunked_document.chunks),
         "chunking_config": {
             "target_chars": chunked_document.metadata.get(
@@ -46,6 +50,8 @@ def enrich_document_metadata(
         document_id=document_id,
         document_name=chunked_document.document_name,
         document_type=chunked_document.document_type,
+        organization_id=organization_id,
+        project_id=project_id,
         metadata=document_metadata,
     )
 
@@ -57,6 +63,8 @@ def enrich_document_metadata(
             document_id=document_id,
             document_name=chunked_document.document_name,
             document_type=chunked_document.document_type,
+            organization_id=organization_id,
+            project_id=project_id,
             section_path=chunk.section_path.copy(),
             source_block_indices=(
                 chunk.source_block_indices.copy()

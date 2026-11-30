@@ -1,4 +1,3 @@
-
 import os
 from uuid import UUID
 
@@ -16,16 +15,21 @@ def search_similar_chunks(
     top_k: int = 5,
     document_id: str | None = None,
     document_ids: list[str] | None = None,
+    organization_id: str | None = None,
+    project_id: str | None = None,
     database_url: str | None = None,
     config: EmbeddingConfig | None = None,
 ) -> list[dict]:
     """
-    Search stored document chunks using cosine similarity.
+    Search stored document chunks using cosine similarity with optional tenant scoping.
 
     Args:
         query: Natural-language search query.
         top_k: Maximum number of results.
         document_id: Optional document-specific filter.
+        document_ids: Optional list of document-specific filters.
+        organization_id: Optional organization-level isolation filter.
+        project_id: Optional project-level isolation filter.
         database_url: Optional PostgreSQL connection URL.
         config: Embedding configuration.
 
@@ -49,6 +53,23 @@ def search_similar_chunks(
         if document_ids is not None
         else None
     )
+    document_uuid = (
+        UUID(str(document_id))
+        if document_id is not None
+        else None
+    )
+
+    org_uuid = (
+        UUID(str(organization_id))
+        if organization_id is not None
+        else None
+    )
+    proj_uuid = (
+        UUID(str(project_id))
+        if project_id is not None
+        else None
+    )
+
     config = config or EmbeddingConfig()
 
     database_url = (
@@ -85,12 +106,6 @@ def search_similar_chunks(
     # '[0.12,0.34,...]'
     vector_string = str(query_embedding.tolist())
 
-    document_uuid = (
-        UUID(str(document_id))
-        if document_id is not None
-        else None
-    )
-
     with psycopg.connect(
         database_url,
         row_factory=dict_row,
@@ -102,6 +117,8 @@ def search_similar_chunks(
                 SELECT
                     dc.chunk_id,
                     dc.document_id,
+                    dc.organization_id,
+                    dc.project_id,
                     d.document_name,
                     dc.chunk_index,
                     dc.text,
@@ -117,6 +134,14 @@ def search_similar_chunks(
                     ON d.document_id = dc.document_id
                 WHERE (
                     %s::uuid IS NULL
+                    OR dc.organization_id = %s::uuid
+                )
+                AND (
+                    %s::uuid IS NULL
+                    OR dc.project_id = %s::uuid
+                )
+                AND (
+                    %s::uuid IS NULL
                     OR dc.document_id = %s::uuid
                 )
                 AND (
@@ -129,6 +154,10 @@ def search_similar_chunks(
                 """,
                 (
                     vector_string,
+                    org_uuid,
+                    org_uuid,
+                    proj_uuid,
+                    proj_uuid,
                     document_uuid,
                     document_uuid,
                     document_uuids,
@@ -144,6 +173,8 @@ def search_similar_chunks(
         {
             **result,
             "document_id": str(result["document_id"]),
+            "organization_id": str(result["organization_id"]) if result.get("organization_id") else None,
+            "project_id": str(result["project_id"]) if result.get("project_id") else None,
             "similarity": float(result["similarity"]),
         }
         for result in results

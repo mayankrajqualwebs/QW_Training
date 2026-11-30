@@ -1,4 +1,3 @@
-
 import os
 from uuid import UUID
 
@@ -8,12 +7,45 @@ from psycopg.types.json import Jsonb
 from app.services.documents.schemas import EmbeddedDocument
 
 
+def ensure_document_storage_schema(connection: psycopg.Connection) -> None:
+    """
+    Ensure the documents and document_chunks tables have tenant isolation columns
+    (organization_id, project_id) and corresponding indexes.
+    """
+    with connection.cursor() as cursor:
+        cursor.execute(
+            """
+            ALTER TABLE documents 
+                ADD COLUMN IF NOT EXISTS organization_id UUID,
+                ADD COLUMN IF NOT EXISTS project_id UUID;
+
+            ALTER TABLE document_chunks 
+                ADD COLUMN IF NOT EXISTS organization_id UUID,
+                ADD COLUMN IF NOT EXISTS project_id UUID;
+
+            CREATE INDEX IF NOT EXISTS idx_documents_tenant 
+                ON documents (organization_id, project_id);
+
+            CREATE INDEX IF NOT EXISTS idx_chunks_tenant 
+                ON document_chunks (organization_id, project_id);
+            """
+        )
+
+
 def store_embedded_document(
     embedded_document: EmbeddedDocument,
+    organization_id: str | None = None,
+    project_id: str | None = None,
     database_url: str | None = None,
 ) -> int:
     """
-    Persist an EmbeddedDocument and all its chunks.
+    Persist an EmbeddedDocument and all its chunks with tenant scoping.
+
+    Args:
+        embedded_document: Document containing embedded chunks.
+        organization_id: Optional organization UUID string. Defaults to embedded_document.organization_id.
+        project_id: Optional project UUID string. Defaults to embedded_document.project_id.
+        database_url: Optional database connection string.
 
     Returns:
         Number of chunks stored.
@@ -38,7 +70,15 @@ def store_embedded_document(
         str(embedded_document.document_id)
     )
 
+    org_id_raw = organization_id or getattr(embedded_document, "organization_id", None)
+    proj_id_raw = project_id or getattr(embedded_document, "project_id", None)
+
+    org_uuid = UUID(str(org_id_raw)) if org_id_raw else None
+    proj_uuid = UUID(str(proj_id_raw)) if proj_id_raw else None
+
     with psycopg.connect(database_url) as connection:
+        ensure_document_storage_schema(connection)
+
         with connection.cursor() as cursor:
 
             # Insert or update document information.
@@ -48,19 +88,25 @@ def store_embedded_document(
                     document_id,
                     document_name,
                     document_type,
+                    organization_id,
+                    project_id,
                     metadata
                 )
-                VALUES (%s, %s, %s, %s)
+                VALUES (%s, %s, %s, %s, %s, %s)
                 ON CONFLICT (document_id)
                 DO UPDATE SET
                     document_name = EXCLUDED.document_name,
                     document_type = EXCLUDED.document_type,
+                    organization_id = EXCLUDED.organization_id,
+                    project_id = EXCLUDED.project_id,
                     metadata = EXCLUDED.metadata
                 """,
                 (
                     document_id,
                     embedded_document.document_name,
                     embedded_document.document_type,
+                    org_uuid,
+                    proj_uuid,
                     Jsonb(embedded_document.metadata),
                 ),
             )
@@ -85,11 +131,19 @@ def store_embedded_document(
                         "expected 384."
                     )
 
+                chunk_org_raw = getattr(chunk, "organization_id", None) or org_id_raw
+                chunk_proj_raw = getattr(chunk, "project_id", None) or proj_id_raw
+
+                chunk_org_uuid = UUID(str(chunk_org_raw)) if chunk_org_raw else org_uuid
+                chunk_proj_uuid = UUID(str(chunk_proj_raw)) if chunk_proj_raw else proj_uuid
+
                 cursor.execute(
                     """
                     INSERT INTO document_chunks (
                         chunk_id,
                         document_id,
+                        organization_id,
+                        project_id,
                         chunk_index,
                         text,
                         section_path,
@@ -102,13 +156,15 @@ def store_embedded_document(
                     )
                     VALUES (
                         %s, %s, %s, %s, %s, %s, %s,
-                        %s, %s::vector, %s, %s
+                        %s, %s, %s, %s::vector, %s, %s
                     )
                     """,
                     (
                         str(chunk.chunk_id),
                         document_id,
-                        chunk.chunk_index,
+                        chunk_org_uuid,
+                        chunk_proj_uuid,
+                        chunk_index := chunk.chunk_index,
                         chunk.text,
                         Jsonb(chunk.section_path),
                         Jsonb(chunk.source_block_indices),
