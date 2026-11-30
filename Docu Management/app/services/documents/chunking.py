@@ -1,5 +1,6 @@
 
 from dataclasses import dataclass
+from typing import Optional
 
 from app.services.documents.schemas import (
     ChunkedDocument,
@@ -26,7 +27,9 @@ class ChunkingConfig:
             )
 
         if self.overlap_chars < 0:
-            raise ValueError("overlap_chars cannot be negative")
+            raise ValueError(
+                "overlap_chars cannot be negative"
+            )
 
         if self.overlap_chars >= self.target_chars:
             raise ValueError(
@@ -42,18 +45,36 @@ def split_text(
     """
     Split oversized text into character-bounded pieces.
 
-    Prefer splitting at paragraph/sentence punctuation,
-    then whitespace, then a hard character boundary.
+    Boundary preference:
+    1. Sentence punctuation
+    2. Whitespace
+    3. Hard character boundary
+
+    Overlap preserves some surrounding context between chunks.
     """
+
     text = text.strip()
 
     if not text:
         return []
 
+    if max_chars <= 0:
+        raise ValueError("max_chars must be positive")
+
+    if overlap_chars < 0:
+        raise ValueError(
+            "overlap_chars cannot be negative"
+        )
+
+    if overlap_chars >= max_chars:
+        raise ValueError(
+            "overlap_chars must be smaller than max_chars"
+        )
+
     if len(text) <= max_chars:
         return [text]
 
-    chunks = []
+    chunks: list[str] = []
     start = 0
     text_length = len(text)
 
@@ -61,19 +82,28 @@ def split_text(
         end = min(start + max_chars, text_length)
 
         if end < text_length:
-            # Try a sentence boundary first.
-            sentence_boundary = max(
+            # Prefer the last sentence boundary within
+            # the current character window.
+            sentence_boundaries = [
                 text.rfind(". ", start, end),
                 text.rfind("? ", start, end),
                 text.rfind("! ", start, end),
+            ]
+
+            sentence_boundary = max(
+                sentence_boundaries
             )
 
             if sentence_boundary > start:
                 end = sentence_boundary + 1
+
             else:
-                # Fall back to whitespace.
+                # If no sentence boundary exists,
+                # prefer a whitespace boundary.
                 whitespace_boundary = text.rfind(
-                    " ", start, end
+                    " ",
+                    start,
+                    end,
                 )
 
                 if whitespace_boundary > start:
@@ -87,10 +117,10 @@ def split_text(
         if end >= text_length:
             break
 
-        next_start = max(0, end - overlap_chars)
+        # Move backward to preserve overlapping context.
+        next_start = end - overlap_chars
 
-        # Prevent an infinite loop if overlap is too large
-        # relative to a very small resulting piece.
+        # Guarantee forward progress.
         if next_start <= start:
             next_start = end
 
@@ -108,6 +138,10 @@ def create_chunk(
     page_numbers: list[int],
     content_types: list[str],
 ) -> DocumentChunk:
+    """
+    Create a DocumentChunk with normalized metadata.
+    """
+
     return DocumentChunk(
         chunk_id=chunk_id,
         text=text.strip(),
@@ -116,8 +150,12 @@ def create_chunk(
         source_block_indices=sorted(
             set(source_block_indices)
         ),
-        page_numbers=sorted(set(page_numbers)),
-        content_types=list(dict.fromkeys(content_types)),
+        page_numbers=sorted(
+            set(page_numbers)
+        ),
+        content_types=list(
+            dict.fromkeys(content_types)
+        ),
     )
 
 
@@ -126,9 +164,15 @@ def split_table(
     max_chars: int,
 ) -> list[str]:
     """
-    Split a flattened table by newline-separated rows.
+    Split a flattened table by rows.
+
+    Rows are kept together whenever possible.
     A single oversized row is split as a fallback.
     """
+
+    if max_chars <= 0:
+        raise ValueError("max_chars must be positive")
+
     rows = [
         row.strip()
         for row in text.splitlines()
@@ -136,23 +180,22 @@ def split_table(
     ]
 
     if not rows:
-        return [text.strip()] if text.strip() else []
+        return []
 
     chunks: list[str] = []
     current_rows: list[str] = []
     current_chars = 0
 
     for row in rows:
-        row_size = len(row) + (1 if current_rows else 0)
 
-        if current_rows and current_chars + row_size > max_chars:
-            chunks.append("\n".join(current_rows))
-            current_rows = []
-            current_chars = 0
-
+        # A row larger than the limit cannot remain intact.
         if len(row) > max_chars:
+
             if current_rows:
-                chunks.append("\n".join(current_rows))
+                chunks.append(
+                    "\n".join(current_rows)
+                )
+
                 current_rows = []
                 current_chars = 0
 
@@ -163,23 +206,56 @@ def split_table(
                     overlap_chars=0,
                 )
             )
+
             continue
 
-        current_rows.append(row)
-        current_chars += len(row) + (
-            1 if len(current_rows) > 1 else 0
+        separator_chars = (
+            1 if current_rows else 0
         )
 
+        row_size = (
+            len(row) + separator_chars
+        )
+
+        # Flush before adding a row that exceeds
+        # the table chunk limit.
+        if (
+            current_rows
+            and current_chars + row_size > max_chars
+        ):
+            chunks.append(
+                "\n".join(current_rows)
+            )
+
+            current_rows = []
+            current_chars = 0
+
+            separator_chars = 0
+            row_size = len(row)
+
+        current_rows.append(row)
+        current_chars += row_size
+
     if current_rows:
-        chunks.append("\n".join(current_rows))
+        chunks.append(
+            "\n".join(current_rows)
+        )
 
     return chunks
 
 
 def chunk_document(
     document: ParsedDocument,
-    config: ChunkingConfig | None = None,
+    config: Optional[ChunkingConfig] = None,
 ) -> ChunkedDocument:
+    """
+    Convert a parsed document into character-bounded chunks.
+
+    Normal paragraphs are buffered toward target_chars.
+    Oversized paragraphs are split independently.
+    Tables are chunked separately from paragraphs.
+    """
+
     config = config or ChunkingConfig()
 
     output = ChunkedDocument(
@@ -212,6 +288,15 @@ def chunk_document(
         if not text:
             return
 
+        # Final safety check. This should not normally
+        # trigger because the chunking logic already
+        # respects the configured limits.
+        if len(text) > config.max_chars:
+            raise ValueError(
+                f"Generated chunk exceeds max_chars: "
+                f"{len(text)} > {config.max_chars}"
+            )
+
         chunk = create_chunk(
             chunk_id=next_chunk_id,
             chunk_index=len(output.chunks),
@@ -238,6 +323,7 @@ def chunk_document(
         block_indices: list[int] = []
         page_numbers: list[int] = []
         content_types: list[str] = []
+
         current_chars = 0
 
         def flush():
@@ -255,20 +341,29 @@ def chunk_document(
             block_indices.clear()
             page_numbers.clear()
             content_types.clear()
+
             current_chars = 0
 
-        def add_metadata(item: ParsedContentItem):
+        def add_metadata(
+            item: ParsedContentItem,
+        ):
             if item.source_block_index is not None:
-                block_indices.append(item.source_block_index)
+                block_indices.append(
+                    item.source_block_index
+                )
 
             if item.page_number is not None:
-                page_numbers.append(item.page_number)
+                page_numbers.append(
+                    item.page_number
+                )
 
-            content_types.append(item.content_type)
+            content_types.append(
+                item.content_type
+            )
 
         for item in section.content:
-            # Nested section: flush current section content
-            # before processing the child section.
+
+            # Process nested sections separately.
             if item.content_type == "section":
                 flush()
 
@@ -285,7 +380,7 @@ def chunk_document(
             if not text:
                 continue
 
-            # Tables are kept separate from paragraph chunks.
+            # Tables remain independent chunks.
             if item.content_type == "table":
                 flush()
 
@@ -313,8 +408,7 @@ def chunk_document(
 
                 continue
 
-            # Oversized paragraph: flush buffered paragraphs,
-            # then split this paragraph independently.
+            # Oversized paragraphs are split separately.
             if len(text) > config.max_chars:
                 flush()
 
@@ -337,16 +431,19 @@ def chunk_document(
                         ]
                         if item.page_number is not None
                         else [],
-                        content_types=["paragraph"],
+                        content_types=[
+                            item.content_type
+                        ],
                         section_path=section_path,
                     )
 
                 continue
 
-            # Flush before adding a paragraph that would
-            # exceed the target size.
-            separator_chars = 2 if text_parts else 0
+            separator_chars = (
+                2 if text_parts else 0
+            )
 
+            # Flush before exceeding target_chars.
             if (
                 text_parts
                 and current_chars
@@ -356,32 +453,40 @@ def chunk_document(
             ):
                 flush()
 
+                separator_chars = 0
+
             text_parts.append(text)
             add_metadata(item)
 
-            current_chars += len(text) + separator_chars
+            current_chars += (
+                len(text)
+                + separator_chars
+            )
 
         flush()
 
     for section in document.sections:
         process_section(section, [])
 
-    output.metadata.update(
-        {
-            "chunk_count": len(output.chunks),
-            "average_chunk_chars": (
-                round(
-                    sum(len(chunk.text) for chunk in output.chunks)
-                    / len(output.chunks)
-                )
-                if output.chunks
-                else 0
-            ),
-            "largest_chunk_chars": max(
-                (len(chunk.text) for chunk in output.chunks),
-                default=0,
-            ),
-        }
-    )
+    chunk_lengths = [
+        len(chunk.text)
+        for chunk in output.chunks
+    ]
+
+    output.metadata.update({
+        "chunk_count": len(output.chunks),
+        "average_chunk_chars": (
+            round(
+                sum(chunk_lengths)
+                / len(chunk_lengths)
+            )
+            if chunk_lengths
+            else 0
+        ),
+        "largest_chunk_chars": max(
+            chunk_lengths,
+            default=0,
+        ),
+    })
 
     return output
