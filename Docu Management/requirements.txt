@@ -19,3 +19,4 @@ pytesseract
 sentence-transformers
 pgvector
 psycopg[binary]
+google-genai
