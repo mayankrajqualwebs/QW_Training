@@ -33,8 +33,11 @@ def run_ocr_on_pdf(
     if path.suffix.lower() != ".pdf":
         return document
 
-    ocr_pages = []
-    ocr_errors = []
+    if dpi <= 0:
+        raise ValueError("dpi must be positive")
+
+    ocr_pages: list[int] = []
+    ocr_errors: list[str] = []
 
     with fitz.open(path) as pdf:
 
@@ -43,11 +46,12 @@ def run_ocr_on_pdf(
             if not page_result.needs_ocr:
                 continue
 
-            page_index = page_result.page_number - 1
+            page_number = page_result.page_number
+            page_index = page_number - 1
 
             if page_index < 0 or page_index >= len(pdf):
                 ocr_errors.append(
-                    f"Invalid page number: {page_result.page_number}"
+                    f"Invalid page number: {page_number}"
                 )
                 continue
 
@@ -64,53 +68,65 @@ def run_ocr_on_pdf(
 
                 image_bytes = pixmap.tobytes("png")
 
-                image = Image.open(
+                with Image.open(
                     BytesIO(image_bytes)
-                )
+                ) as image:
+                    # Ensure pytesseract receives a
+                    # compatible image format.
+                    image = image.convert("RGB")
 
-                ocr_text = pytesseract.image_to_string(
-                    image,
-                    config="--psm 3",
-                ).strip()
+                    ocr_text = pytesseract.image_to_string(
+                        image,
+                        config="--psm 3",
+                    ).strip()
 
                 if not ocr_text:
                     ocr_errors.append(
                         f"No text recognized on page "
-                        f"{page_result.page_number}"
+                        f"{page_number}"
                     )
                     continue
 
-                # Replace the low-quality extracted text
-                # with the OCR result for this page.
+                # Update page-level extraction data.
                 page_result.text = ocr_text
-
                 page_result.text_char_count = len(
                     ocr_text
                 )
-
                 page_result.extraction_type = "OCR"
-
-                # OCR has been attempted successfully.
                 page_result.needs_ocr = False
 
-                ocr_pages.append(
-                    page_result.page_number
-                )
+                # Remove all previous extraction blocks
+                # for this page. This prevents stale or
+                # duplicate text from entering the pipeline.
+                page_blocks = [
+                    block
+                    for block in document.blocks
+                    if block.page_number == page_number
+                ]
 
-                # Find the existing block for this page.
-                existing_block = next(
-                    (
+                if page_blocks:
+                    first_page_block_index = min(
+                        document.blocks.index(block)
+                        for block in page_blocks
+                    )
+
+                    document.blocks = [
                         block
                         for block in document.blocks
-                        if block.page_number
-                        == page_result.page_number
-                    ),
-                    None,
-                )
+                        if block.page_number != page_number
+                    ]
 
-                if existing_block:
-                    existing_block.text = ocr_text
-                    existing_block.block_type = "paragraph"
+                    ocr_block = ExtractionBlock(
+                        block_type="paragraph",
+                        text=ocr_text,
+                        block_index=first_page_block_index,
+                        page_number=page_number,
+                    )
+
+                    document.blocks.insert(
+                        first_page_block_index,
+                        ocr_block,
+                    )
 
                 else:
                     document.blocks.append(
@@ -118,17 +134,25 @@ def run_ocr_on_pdf(
                             block_type="paragraph",
                             text=ocr_text,
                             block_index=len(document.blocks),
-                            page_number=page_result.page_number,
+                            page_number=page_number,
                         )
                     )
 
+                # Keep block indices consistent after
+                # replacing or inserting extraction blocks.
+                for index, block in enumerate(
+                    document.blocks
+                ):
+                    block.block_index = index
+
+                ocr_pages.append(page_number)
+
             except Exception as exc:
                 ocr_errors.append(
-                    f"Page {page_result.page_number}: "
-                    f"{str(exc)}"
+                    f"Page {page_number}: {str(exc)}"
                 )
 
-    
+    # Store OCR execution details.
     document.metadata["ocr_report"] = {
         "ocr_pages": ocr_pages,
         "ocr_pages_count": len(ocr_pages),
@@ -136,7 +160,7 @@ def run_ocr_on_pdf(
         "dpi": dpi,
     }
 
-    # Refresh quality report after OCR
+    # Refresh the extraction quality report.
     document.metadata["quality_report"] = (
         generate_extraction_quality_report(
             document.pages
@@ -144,4 +168,3 @@ def run_ocr_on_pdf(
     )
 
     return document
-
