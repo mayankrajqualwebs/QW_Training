@@ -67,7 +67,7 @@ def generate_grounded_answer(
     client = genai.Client(
         api_key=api_key,
         http_options=types.HttpOptions(
-            timeout=120_000,
+            timeout=300000,
             retry_options=types.HttpRetryOptions(
                 attempts=1,
             ),

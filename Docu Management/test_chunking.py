@@ -6,7 +6,7 @@ from app.services.documents.chunking import (
     chunk_document,
 )
 
-document = extract_document("sampleTS.docx")
+document = extract_document("dummy_ai_qa_test_document.pdf")
 parsed_document = parse_document_structure(document)
 
 chunked_document = chunk_document(
@@ -28,15 +28,15 @@ print(
     chunked_document.metadata["largest_chunk_chars"],
 )
 
-# print("\nFirst 3 chunks:")
-# for chunk in chunked_document.chunks[:3]:
-#     print("\nChunk ID:", chunk.chunk_id)
-#     print("Section:", " > ".join(chunk.section_path))
-#     print("Source blocks:", chunk.source_block_indices)
-#     print("Pages:", chunk.page_numbers)
-#     print("Types:", chunk.content_types)
-#     print("Characters:", len(chunk.text))
-#     print("Text preview:", chunk.text[:300])
+print("\nFirst 3 chunks:")
+for chunk in chunked_document.chunks[:]:
+    print("\nChunk ID:", chunk.chunk_id)
+    print("Section:", " > ".join(chunk.section_path))
+    print("Source blocks:", chunk.source_block_indices)
+    print("Pages:", chunk.page_numbers)
+    print("Types:", chunk.content_types)
+    print("Characters:", len(chunk.text))
+    print("Text preview:", chunk.text[:])
 
 for chunk in chunked_document.chunks[:10]:
     print(
