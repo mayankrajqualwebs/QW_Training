@@ -14,3 +14,9 @@ boto3
 pymupdf
 python-docx
 docx
+rich
+pytesseract
+sentence-transformers
+pgvector
+psycopg[binary]
+google-genai
