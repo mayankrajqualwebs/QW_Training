@@ -10,8 +10,8 @@ from app.services.documents.schemas import EmbeddedDocument
 def ensure_document_storage_schema(connection: psycopg.Connection) -> None:
     """
     Ensure the documents and document_chunks tables have tenant isolation columns
-    (organization_id, project_id), full-text search vector (search_vector), and
-    corresponding indexes.
+    (organization_id, project_id), full-text search vector (search_vector),
+    contextual_text column, and corresponding indexes.
     """
     with connection.cursor() as cursor:
         cursor.execute(
@@ -23,6 +23,7 @@ def ensure_document_storage_schema(connection: psycopg.Connection) -> None:
             ALTER TABLE document_chunks 
                 ADD COLUMN IF NOT EXISTS organization_id UUID,
                 ADD COLUMN IF NOT EXISTS project_id UUID,
+                ADD COLUMN IF NOT EXISTS contextual_text text,
                 ADD COLUMN IF NOT EXISTS search_vector tsvector;
 
             CREATE INDEX IF NOT EXISTS idx_documents_tenant 
@@ -36,7 +37,7 @@ def ensure_document_storage_schema(connection: psycopg.Connection) -> None:
 
             -- Backfill search_vector for any existing records where it is null
             UPDATE document_chunks 
-            SET search_vector = to_tsvector('english', text) 
+            SET search_vector = to_tsvector('english', COALESCE(contextual_text, text)) 
             WHERE search_vector IS NULL;
             """
         )
@@ -49,8 +50,8 @@ def store_embedded_document(
     database_url: str | None = None,
 ) -> int:
     """
-    Persist an EmbeddedDocument and all its chunks with tenant scoping and
-    full-text search vector generation.
+    Persist an EmbeddedDocument and all its chunks with tenant scoping,
+    contextual text, and full-text search vector generation.
 
     Args:
         embedded_document: Document containing embedded chunks.
@@ -132,7 +133,7 @@ def store_embedded_document(
                 (document_id,),
             )
 
-            # Insert all embedded chunks with tsvector.
+            # Insert all embedded chunks with contextual_text and tsvector.
             for chunk in embedded_document.chunks:
 
                 if len(chunk.embedding) != 384:
@@ -148,6 +149,9 @@ def store_embedded_document(
                 chunk_org_uuid = UUID(str(chunk_org_raw)) if chunk_org_raw else org_uuid
                 chunk_proj_uuid = UUID(str(chunk_proj_raw)) if chunk_proj_raw else proj_uuid
 
+                contextual_text = getattr(chunk, "contextual_text", None)
+                indexing_text = contextual_text or chunk.text
+
                 cursor.execute(
                     """
                     INSERT INTO document_chunks (
@@ -157,6 +161,7 @@ def store_embedded_document(
                         project_id,
                         chunk_index,
                         text,
+                        contextual_text,
                         search_vector,
                         section_path,
                         source_block_indices,
@@ -167,7 +172,7 @@ def store_embedded_document(
                         metadata
                     )
                     VALUES (
-                        %s, %s, %s, %s, %s, %s,
+                        %s, %s, %s, %s, %s, %s, %s,
                         to_tsvector('english', %s),
                         %s, %s, %s, %s, %s::vector, %s, %s
                     )
@@ -179,7 +184,8 @@ def store_embedded_document(
                         chunk_proj_uuid,
                         chunk.chunk_index,
                         chunk.text,
-                        chunk.text,
+                        contextual_text,
+                        indexing_text,
                         Jsonb(chunk.section_path),
                         Jsonb(chunk.source_block_indices),
                         Jsonb(chunk.page_numbers),

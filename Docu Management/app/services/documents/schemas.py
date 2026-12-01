@@ -125,6 +125,7 @@ class EnrichedChunk:
 
     organization_id: str | None = None
     project_id: str | None = None
+    contextual_text: str | None = None
 
     section_path: list[str] = field(default_factory=list)
     source_block_indices: list[int] = field(default_factory=list)
@@ -161,6 +162,7 @@ class EmbeddedChunk:
 
     organization_id: str | None = None
     project_id: str | None = None
+    contextual_text: str | None = None
 
     section_path: list[str] = field(default_factory=list)
     source_block_indices: list[int] = field(default_factory=list)

@@ -91,14 +91,16 @@ def embed_enriched_document(
     texts = []
 
     for chunk in enriched_chunks:
-        text = chunk.text.strip()
+        # Prefer hierarchical contextual_text when available to anchor embeddings to document topics
+        contextual_text = getattr(chunk, "contextual_text", None)
+        text_to_embed = (contextual_text or chunk.text).strip()
 
-        if not text:
+        if not text_to_embed:
             raise ValueError(
                 f"Chunk {chunk.chunk_id} contains empty text."
             )
 
-        texts.append(text)
+        texts.append(text_to_embed)
 
     # --------------------------------------------------------
     # Load the cached model
@@ -183,6 +185,7 @@ def embed_enriched_document(
             chunk_id=chunk.chunk_id,
             chunk_index=chunk.chunk_index,
             text=chunk.text,
+            contextual_text=getattr(chunk, "contextual_text", None),
 
             document_id=chunk.document_id,
             document_name=chunk.document_name,

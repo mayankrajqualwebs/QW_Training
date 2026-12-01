@@ -53,8 +53,11 @@ def rerank_chunks(
     target_model_name = model_name or DEFAULT_RERANKER_MODEL
     model = load_reranker_model(target_model_name)
 
-    # Prepare (query, text) pairs
-    pairs = [[clean_query, chunk.get("text", "")] for chunk in chunks]
+    # Prepare (query, text) pairs - prefer contextual_text if available for full topic grounding
+    pairs = [
+        [clean_query, chunk.get("contextual_text") or chunk.get("text", "")]
+        for chunk in chunks
+    ]
 
     # Predict cross-encoder raw logits
     raw_scores = model.predict(pairs)
