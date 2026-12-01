@@ -2,9 +2,36 @@
 from typing import Any
 
 
+def reorder_lost_in_middle(
+    search_results: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """
+    Reorder ranked search results into a U-shaped ("Lost-in-the-Middle") layout:
+    highest-relevance chunks at the start and end of the context window,
+    and lower-relevance chunks in the middle.
+    """
+    if len(search_results) <= 2:
+        return list(search_results)
+
+    reordered: list[dict[str, Any]] = [None] * len(search_results)  # type: ignore[list-item]
+    left = 0
+    right = len(search_results) - 1
+
+    for idx, item in enumerate(search_results):
+        if idx % 2 == 0:
+            reordered[left] = item
+            left += 1
+        else:
+            reordered[right] = item
+            right -= 1
+
+    return reordered
+
+
 def build_rag_context(
     search_results: list[dict[str, Any]],
     max_context_chars: int = 12000,
+    reorder_for_attention: bool = True,
 ) -> dict[str, Any]:
     """
     Build a structured context from semantic search results.
@@ -12,6 +39,7 @@ def build_rag_context(
     Args:
         search_results: Ranked results from search_similar_chunks().
         max_context_chars: Maximum characters allowed in context.
+        reorder_for_attention: Apply U-shaped Lost-in-the-Middle reordering (default: True).
 
     Returns:
         Dictionary containing formatted context and source metadata.
@@ -22,13 +50,19 @@ def build_rag_context(
             "max_context_chars must be at least 1."
         )
 
+    ordered_results = (
+        reorder_lost_in_middle(search_results)
+        if reorder_for_attention
+        else list(search_results)
+    )
+
     context_parts: list[str] = []
     sources: list[dict[str, Any]] = []
 
     current_length = 0
     used_chunks = 0
 
-    for rank, result in enumerate(search_results, start=1):
+    for rank, result in enumerate(ordered_results, start=1):
         text = result.get("text", "").strip()
 
         if not text:
