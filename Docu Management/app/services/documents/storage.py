@@ -18,7 +18,11 @@ def ensure_document_storage_schema(connection: psycopg.Connection) -> None:
             """
             ALTER TABLE documents 
                 ADD COLUMN IF NOT EXISTS organization_id UUID,
-                ADD COLUMN IF NOT EXISTS project_id UUID;
+                ADD COLUMN IF NOT EXISTS project_id UUID,
+                ADD COLUMN IF NOT EXISTS status TEXT DEFAULT 'READY',
+                ADD COLUMN IF NOT EXISTS progress_pct INTEGER DEFAULT 100,
+                ADD COLUMN IF NOT EXISTS error_message TEXT,
+                ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW();
 
             ALTER TABLE document_chunks 
                 ADD COLUMN IF NOT EXISTS organization_id UUID,
@@ -198,3 +202,100 @@ def store_embedded_document(
 
     # The transaction commits when the connection context exits.
     return len(embedded_document.chunks)
+
+
+def update_document_status(
+    document_id: str,
+    status: str,
+    progress_pct: int,
+    document_name: str = "Unknown",
+    document_type: str = "unknown",
+    organization_id: str | None = None,
+    project_id: str | None = None,
+    error_message: str | None = None,
+    database_url: str | None = None,
+) -> None:
+    """
+    Upsert document processing status and progress percentage in PostgreSQL.
+    """
+    database_url = database_url or os.getenv("DOCU_DATABASE_URL")
+    if not database_url:
+        raise RuntimeError("DOCU_DATABASE_URL is not configured.")
+
+    doc_uuid = UUID(str(document_id))
+    org_uuid = UUID(str(organization_id)) if organization_id else None
+    proj_uuid = UUID(str(project_id)) if project_id else None
+
+    with psycopg.connect(database_url) as connection:
+        ensure_document_storage_schema(connection)
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                INSERT INTO documents (
+                    document_id,
+                    document_name,
+                    document_type,
+                    organization_id,
+                    project_id,
+                    status,
+                    progress_pct,
+                    error_message,
+                    metadata,
+                    updated_at
+                )
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, NOW())
+                ON CONFLICT (document_id)
+                DO UPDATE SET
+                    status = EXCLUDED.status,
+                    progress_pct = EXCLUDED.progress_pct,
+                    error_message = EXCLUDED.error_message,
+                    updated_at = NOW()
+                """,
+                (
+                    doc_uuid,
+                    document_name,
+                    document_type,
+                    org_uuid,
+                    proj_uuid,
+                    status,
+                    progress_pct,
+                    error_message,
+                    Jsonb({}),
+                ),
+            )
+
+
+def get_document_status(
+    document_id: str,
+    database_url: str | None = None,
+) -> dict | None:
+    """
+    Retrieve the current processing status and progress percentage for a document.
+    """
+    database_url = database_url or os.getenv("DOCU_DATABASE_URL")
+    if not database_url:
+        raise RuntimeError("DOCU_DATABASE_URL is not configured.")
+
+    doc_uuid = UUID(str(document_id))
+    with psycopg.connect(database_url) as connection:
+        ensure_document_storage_schema(connection)
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT document_id, document_name, status, progress_pct, error_message, updated_at
+                FROM documents
+                WHERE document_id = %s
+                """,
+                (doc_uuid,),
+            )
+            row = cursor.fetchone()
+            if not row:
+                return None
+            return {
+                "document_id": str(row[0]),
+                "document_name": row[1],
+                "status": row[2],
+                "progress_pct": row[3],
+                "error_message": row[4],
+                "updated_at": row[5].isoformat() if row[5] else None,
+            }
