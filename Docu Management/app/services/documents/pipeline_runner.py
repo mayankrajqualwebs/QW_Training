@@ -111,3 +111,47 @@ async def process_document_pipeline_async(
     except Exception as exc:
         await asyncio.to_thread(_set_status, "FAILED", 0, str(exc))
         raise
+
+
+async def run_s3_document_pipeline_async(
+    file_id: str,
+    s3_key: str,
+    file_name: str,
+    organization_id: str | None = None,
+    project_id: str | None = None,
+    database_url: str | None = None,
+) -> dict[str, Any] | None:
+    """
+    Download a verified file from S3 to a temporary local path and run the
+    full document ingestion pipeline asynchronously.
+    """
+    import os
+    import tempfile
+    from app.services.storage_service import StorageService
+
+    ext = Path(file_name).suffix.lower()
+    if ext not in {".pdf", ".docx"}:
+        # Unsupported file types for AI ingestion are skipped cleanly
+        return None
+
+    tmp_file = tempfile.NamedTemporaryFile(suffix=ext, delete=False)
+    tmp_path = tmp_file.name
+    tmp_file.close()
+
+    try:
+        storage = StorageService()
+        await storage.download_file_to_path(s3_key, tmp_path)
+
+        return await process_document_pipeline_async(
+            file_path=tmp_path,
+            document_id=file_id,
+            organization_id=organization_id,
+            project_id=project_id,
+            database_url=database_url,
+        )
+    finally:
+        if os.path.exists(tmp_path):
+            try:
+                os.remove(tmp_path)
+            except OSError:
+                pass
