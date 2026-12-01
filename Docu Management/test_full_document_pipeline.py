@@ -4,14 +4,14 @@ End-to-end smoke test for the Docu Management document pipeline.
 Run from the backend/project root:
     python -u test_full_document_pipeline.py
 
-Set optional environment variables:
-    TEST_DOCUMENT_PATH   Path to a PDF or DOCX (default: sampleTS.docx)
+Optional environment variables:
+    TEST_DOCUMENT_PATH   PDF/DOCX path (default: dummy_ai_qa_test_document.pdf)
     TEST_QUERY           Question to ask against the test document
     TEST_DOCUMENT_ID     Stable ID for this test run (otherwise generated)
 
 WARNING:
-- Storage persists embedded chunks to your configured vector database.
-- Use a test document and a test database/project environment.
+- This test stores embedded chunks in your configured vector database.
+- Use a test document and test database/project environment.
 """
 
 import os
@@ -46,9 +46,35 @@ def stage(name: str, fn):
     return result
 
 
+def print_sources(sources: list[dict]) -> None:
+    """Print a compact source summary instead of dumping large metadata."""
+    print("\nSources:", flush=True)
+    if not sources:
+        print("  No sources returned.", flush=True)
+        return
+
+    for source in sources:
+        if not isinstance(source, dict):
+            print(f"  {source}", flush=True)
+            continue
+
+        print(
+            "  "
+            f"{source.get('source_id', '?')} | "
+            f"{source.get('document_name', 'Unknown document')} | "
+            f"page(s): {source.get('page_numbers', source.get('page_number', '?'))} | "
+            f"chunk: {source.get('chunk_index', '?')} | "
+            f"similarity: {source.get('similarity', '?')}",
+            flush=True,
+        )
+
+
 def main():
     file_path = Path(
-        os.getenv("TEST_DOCUMENT_PATH", "dummy_ai_qa_test_document.pdf")
+        os.getenv(
+            "TEST_DOCUMENT_PATH",
+            "dummy_ai_qa_test_document.pdf",
+        )
     ).resolve()
 
     if not file_path.exists():
@@ -63,12 +89,17 @@ def main():
     document_id = os.getenv("TEST_DOCUMENT_ID") or str(uuid4())
     question = os.getenv(
         "TEST_QUERY",
-        "Under what circumstances can an employee book accommodation or transportation above the standard policy limits, and whose approval is required?",
+        "Under what circumstances can an employee book accommodation "
+        "or transportation above the standard policy limits, and "
+        "whose approval is required?",
     )
 
     print(f"Document: {file_path}", flush=True)
     print(f"Test document ID: {document_id}", flush=True)
-    print("This test stores chunks in your configured vector database.", flush=True)
+    print(
+        "WARNING: This test stores chunks in your configured vector database.",
+        flush=True,
+    )
 
     extracted = stage(
         "Stage 1 - Extraction",
@@ -78,10 +109,17 @@ def main():
     if file_path.suffix.lower() == ".pdf":
         extracted = stage(
             "Stage 2 - OCR fallback",
-            lambda: run_ocr_on_pdf(file_path=file_path, document=extracted),
+            lambda: run_ocr_on_pdf(
+                file_path=file_path,
+                document=extracted,
+            ),
         )
     else:
-        print("\nStage 2 - OCR fallback: SKIPPED (DOCX is digitally parsed)", flush=True)
+        print(
+            "\nStage 2 - OCR fallback: SKIPPED "
+            "(DOCX is digitally parsed)",
+            flush=True,
+        )
 
     cleaned = stage(
         "Stage 3 - Cleaning",
@@ -121,8 +159,9 @@ def main():
         lambda: store_embedded_document(embedded),
     )
 
-    # Use the ID generated/preserved by enrichment when available.
-    stored_document_id = getattr(enriched, "document_id", None) or document_id
+    stored_document_id = (
+        getattr(enriched, "document_id", None) or document_id
+    )
 
     search_results = stage(
         "Stage 9 - Retrieval",
@@ -157,12 +196,51 @@ def main():
         ),
     )
 
+    # Do not claim the generation stage passed if the answer is blank.
+    answer = (answer_result.get("answer") or "").strip()
+    structured = answer_result.get("structured_answer") or {}
+
+    if not answer:
+        raise RuntimeError(
+            "Stage 11 returned an empty answer. "
+            f"Structured result: {structured!r}"
+        )
+
     print("\n" + "=" * 70, flush=True)
     print("PIPELINE COMPLETED SUCCESSFULLY", flush=True)
     print("=" * 70, flush=True)
+
     print(f"\nQuestion:\n{question}", flush=True)
-    print(f"\nAnswer:\n{answer_result.get('answer', answer_result)}", flush=True)
-    print(f"\nSources:\n{answer_result.get('sources', rag_context.get('sources', []))}", flush=True)
+    print(f"\nAnswer:\n{answer}", flush=True)
+
+    if structured:
+        print("\nStructured answer fields:", flush=True)
+        print(f"Status: {structured.get('status')}", flush=True)
+
+        key_points = structured.get("key_points") or []
+        if key_points:
+            print("\nKey points:", flush=True)
+            for point in key_points:
+                print(f"- {point}", flush=True)
+
+        citations = structured.get("citations") or []
+        print(f"\nVerified citations: {len(citations)}", flush=True)
+        for citation in citations:
+            print(
+                f"  {citation.get('source_id')} | "
+                f"{citation.get('document_name')} | "
+                f"page: {citation.get('page_number')}",
+                flush=True,
+            )
+
+        limitations = structured.get("limitations") or []
+        if limitations:
+            print("\nLimitations:", flush=True)
+            for limitation in limitations:
+                print(f"- {limitation}", flush=True)
+
+    print_sources(answer_result.get("sources") or rag_context.get("sources", []))
+    print(f"\nModel: {answer_result.get('model')}", flush=True)
 
 
 if __name__ == "__main__":
