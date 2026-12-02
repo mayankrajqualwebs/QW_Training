@@ -163,13 +163,6 @@ export function FilesPage() {
                         onUploadComplete={loadFiles}
                     />
                 )}
-                <div>
-                    <h2>File Management</h2>
-                    <p>
-                        Manage documents in{" "}
-                        {selectedProject?.name ?? "your selected project"}.
-                    </p>
-                </div>
 
                 <button
                     className="secondary-button compact"
@@ -190,7 +183,16 @@ export function FilesPage() {
                     onChange={(e) => setSearchQuery(e.target.value)}
                 />
 
-                <div className="filter-buttons">
+                <div
+                    className="filter-buttons"
+                    style={{
+                        display: "flex",
+                        alignItems: "center",
+                        flexWrap: "wrap",
+                        gap: "8px",
+                        marginTop: "8px",
+                    }}
+                >
                     {["ALL", "UPLOADED", "PENDING"].map((status) => (
                         <button
                             key={status}
@@ -406,7 +408,15 @@ export function FilesPage() {
                                                 ).toLocaleDateString()}
                                             </td>
                                             <td>
-                                                <div className="action-buttons">
+                                                <div
+                                                    className="action-buttons"
+                                                    style={{
+                                                        display: "flex",
+                                                        alignItems: "center",
+                                                        flexWrap: "wrap",
+                                                        gap: "8px",
+                                                    }}
+                                                >
                                                     <button
                                                         className="secondary-button compact"
                                                         onClick={() => handlePreview(file)}

@@ -1,10 +1,11 @@
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { UploadCloud } from "lucide-react";
 import { fileService } from "../../../services";
 import { errorMessage } from "../../../utils/error";
 
 export function FileUpload({ projectId, onUploadComplete }) {
+    const fileInputRef = useRef(null);
     const [selectedFile, setSelectedFile] = useState(null);
     const [uploading, setUploading] = useState(false);
     const [error, setError] = useState("");
@@ -61,7 +62,9 @@ export function FileUpload({ projectId, onUploadComplete }) {
     return (
         <div className="file-upload">
             <input
+                ref={fileInputRef}
                 type="file"
+                style={{ display: "none" }}
                 disabled={!projectId || uploading}
                 onChange={(e) => {
                     setSelectedFile(e.target.files?.[0] || null);
@@ -78,8 +81,14 @@ export function FileUpload({ projectId, onUploadComplete }) {
 
             <button
                 className="primary-button"
-                onClick={handleUpload}
-                disabled={!projectId || !selectedFile || uploading}
+                onClick={() => {
+                    if (!selectedFile) {
+                        fileInputRef.current?.click();
+                    } else {
+                        handleUpload();
+                    }
+                }}
+                disabled={!projectId || uploading}
             >
                 <UploadCloud size={16} />
                 {uploading ? "Uploading..." : "Upload File"}
