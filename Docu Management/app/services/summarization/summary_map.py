@@ -42,7 +42,16 @@ def _is_transient_error(exc: Exception) -> bool:
     msg = str(exc).lower()
     return any(
         token in msg
-        for token in ("429", "503", "rate limit", "high demand", "unavailable", "timeout")
+        for token in (
+            "429",
+            "503",
+            "504",
+            "deadline",
+            "rate limit",
+            "high demand",
+            "unavailable",
+            "timeout",
+        )
     )
 
 
