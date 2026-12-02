@@ -15,6 +15,7 @@ from google import genai
 from google.genai import types
 
 from app.schemas.summarization import ReductionResult, SummaryConfig
+from app.services.documents.chunking import count_tokens
 from app.services.summarization.summary_map import _is_transient_error
 
 load_dotenv()
@@ -74,6 +75,13 @@ def synthesize_final_summary(
         f"INTERMEDIATE SUMMARIES:\n{reduction_result.reduced_text}\n\n"
         f"Write a comprehensive, well-structured full-document summary."
     )
+
+    prompt_tokens = count_tokens(prompt)
+    if prompt_tokens > cfg.max_final_context_tokens:
+        raise ValueError(
+            f"Final synthesis prompt ({prompt_tokens} tokens) exceeds "
+            f"max_final_context_tokens ({cfg.max_final_context_tokens})."
+        )
 
     client = genai.Client(
         api_key=api_key,

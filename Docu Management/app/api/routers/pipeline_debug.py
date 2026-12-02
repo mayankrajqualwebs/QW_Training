@@ -14,6 +14,7 @@ from typing import Optional
 from fastapi import APIRouter, File, HTTPException, UploadFile, status
 from pydantic import BaseModel, Field
 
+from app.schemas.summarization import SummaryRequest
 from app.services.documents.answer_generation import generate_grounded_answer
 from app.services.documents.chunking import ChunkingConfig, chunk_document
 from app.services.documents.cleaning import clean_document
@@ -23,6 +24,8 @@ from app.services.documents.extraction import extract_document
 from app.services.documents.ocr import run_ocr_on_pdf
 from app.services.documents.parsing import parse_document_structure
 from app.services.documents.search import search_similar_chunks
+from app.services.summarization.intent_router import route_user_intent
+from app.services.summarization.summary_service import summarize_document
 
 router = APIRouter(prefix="/debug/pipeline", tags=["Pipeline Debug"])
 
@@ -180,7 +183,31 @@ class DebugAskRequest(BaseModel):
 
 @router.post("/ask")
 async def debug_ask(data: DebugAskRequest):
-    """Run Stages 9-11 (Retrieval, Lost-in-the-Middle Context, Grounded Answer)."""
+    """
+    Run Intent Router -> either Full-Document Map-Reduce Summarization
+    or Stages 9-11 (RAG Retrieval, Lost-in-the-Middle Context, Grounded Answer).
+    """
+    intent = route_user_intent(data.question, data.document_id)
+
+    if intent == "document_summary":
+        if not data.document_id or not data.organization_id or not data.project_id:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="document_id, organization_id, and project_id are required for full-document summarization.",
+            )
+        try:
+            summary_result = await asyncio.to_thread(
+                summarize_document,
+                SummaryRequest(
+                    document_id=data.document_id,
+                    organization_id=data.organization_id,
+                    project_id=data.project_id,
+                ),
+            )
+            return summary_result.to_dict()
+        except ValueError as exc:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
+
     def _run():
         results = search_similar_chunks(
             query=data.question,
