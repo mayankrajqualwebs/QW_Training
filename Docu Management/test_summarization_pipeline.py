@@ -28,7 +28,7 @@ async def main():
     print("PHASE 9 VERIFICATION: End-to-End Map-Reduce Summarization & Caching")
     print("=" * 70)
 
-    pdf_path = PROJECT_ROOT / "dummy_ai_qa_test_document.pdf"
+    pdf_path = PROJECT_ROOT / "sampleT.pdf"
     doc_id = str(uuid4())
     org_id = str(uuid4())
     proj_id = str(uuid4())
