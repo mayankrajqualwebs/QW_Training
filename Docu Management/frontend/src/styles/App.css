@@ -3415,6 +3415,37 @@ td code {
   font-weight: 500;
 }
 
+/* User-side sidebar: 30% narrower area (252px -> 176px) without changing fonts */
+.app-shell-blue .sidebar {
+  width: 176px;
+  padding: 20px 10px 14px;
+}
+
+.app-shell-blue .main-area {
+  margin-left: 176px;
+}
+
+@media (max-width: 1150px) {
+  .app-shell-blue .sidebar {
+    width: 158px;
+  }
+
+  .app-shell-blue .main-area {
+    margin-left: 158px;
+  }
+}
+
+@media (max-width: 700px) {
+  .app-shell-blue .sidebar {
+    width: 100%;
+    padding: 14px;
+  }
+
+  .app-shell-blue .main-area {
+    margin-left: 0;
+  }
+}
+
 @media (max-width: 768px) {
 
   .admin-projects-header,
@@ -3646,6 +3677,37 @@ td code {
   font-size: 12px;
   color: #71858a;
   font-family: monospace;
+}
+
+/* User-side sidebar: 30% narrower area (252px -> 176px) without changing fonts */
+.app-shell-blue .sidebar {
+  width: 176px;
+  padding: 20px 10px 14px;
+}
+
+.app-shell-blue .main-area {
+  margin-left: 176px;
+}
+
+@media (max-width: 1150px) {
+  .app-shell-blue .sidebar {
+    width: 158px;
+  }
+
+  .app-shell-blue .main-area {
+    margin-left: 158px;
+  }
+}
+
+@media (max-width: 700px) {
+  .app-shell-blue .sidebar {
+    width: 100%;
+    padding: 14px;
+  }
+
+  .app-shell-blue .main-area {
+    margin-left: 0;
+  }
 }
 
 @media (max-width: 768px) {
@@ -5279,6 +5341,37 @@ td code {
   }
 }
 
+/* User-side sidebar: 30% narrower area (252px -> 176px) without changing fonts */
+.app-shell-blue .sidebar {
+  width: 176px;
+  padding: 20px 10px 14px;
+}
+
+.app-shell-blue .main-area {
+  margin-left: 176px;
+}
+
+@media (max-width: 1150px) {
+  .app-shell-blue .sidebar {
+    width: 158px;
+  }
+
+  .app-shell-blue .main-area {
+    margin-left: 158px;
+  }
+}
+
+@media (max-width: 700px) {
+  .app-shell-blue .sidebar {
+    width: 100%;
+    padding: 14px;
+  }
+
+  .app-shell-blue .main-area {
+    margin-left: 0;
+  }
+}
+
 @media (max-width: 768px) {
   .monitoring-page-header {
     align-items: flex-start;
@@ -5617,6 +5710,37 @@ td code {
   overflow: hidden;
   display: flex;
   flex-direction: column;
+}
+
+/* User-side sidebar: 30% narrower area (252px -> 176px) without changing fonts */
+.app-shell-blue .sidebar {
+  width: 176px;
+  padding: 20px 10px 14px;
+}
+
+.app-shell-blue .main-area {
+  margin-left: 176px;
+}
+
+@media (max-width: 1150px) {
+  .app-shell-blue .sidebar {
+    width: 158px;
+  }
+
+  .app-shell-blue .main-area {
+    margin-left: 158px;
+  }
+}
+
+@media (max-width: 700px) {
+  .app-shell-blue .sidebar {
+    width: 100%;
+    padding: 14px;
+  }
+
+  .app-shell-blue .main-area {
+    margin-left: 0;
+  }
 }
 
 @media (max-width: 768px) {
