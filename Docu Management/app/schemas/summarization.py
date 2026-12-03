@@ -24,7 +24,7 @@ class SummaryConfig:
     retry_attempts: int = 3
     request_timeout_ms: int = 30000
     cache_enabled: bool = True
-    prompt_version: str = "1.0.0"
+    prompt_version: str = "1.1.0"
 
     def __post_init__(self) -> None:
         if self.map_batch_input_tokens <= 0:
