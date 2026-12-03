@@ -1,133 +1,267 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { aiService } from "../services/aiService";
 
 export function AIAssistantPanel({ projectId, documentId = null, documentName = null, onClose = null }) {
     const [question, setQuestion] = useState("");
     const [loading, setLoading] = useState(false);
-    const [error, setError] = useState(null);
-    const [result, setResult] = useState(null);
+    const [messages, setMessages] = useState([]);
+    const messagesEndRef = useRef(null);
 
-    const handleAsk = async (queryText) => {
-        const q = (queryText ?? question).trim();
+    useEffect(() => {
+        messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    }, [messages, loading]);
+
+    const handleAsk = async () => {
+        const q = question.trim();
         if (!q || loading) return;
 
+        setQuestion("");
+        setMessages((prev) => [...prev, { role: "user", text: q }]);
         setLoading(true);
-        setError(null);
+
         try {
             const res = await aiService.ask(projectId, {
                 question: q,
                 documentId,
             });
-            setResult(res);
+            setMessages((prev) => [
+                ...prev,
+                {
+                    role: "assistant",
+                    text: res.summary || res.answer || "",
+                    intent: res.intent,
+                    cached: res.cached,
+                    model: res.model,
+                    sources: res.sources || [],
+                },
+            ]);
         } catch (err) {
-            setError(err?.response?.data?.detail || err?.message || "Failed to get AI response.");
+            setMessages((prev) => [
+                ...prev,
+                {
+                    role: "assistant",
+                    error: err?.response?.data?.detail || err?.message || "Failed to get AI response.",
+                },
+            ]);
         } finally {
             setLoading(false);
         }
     };
 
     return (
-        <div className="flex h-full flex-col">
-            <div className="mb-3 flex items-center justify-between border-b pb-2">
+        <div style={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0 }}>
+            <div
+                style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    paddingBottom: "12px",
+                    borderBottom: "1px solid #e5e7eb",
+                }}
+            >
                 <div>
-                    <h3 className="text-base font-semibold text-gray-900">AI Document Assistant</h3>
+                    <h3 style={{ margin: 0, fontSize: "15px", fontWeight: 600, color: "#111827" }}>
+                        AI Document Assistant
+                    </h3>
                     {documentName && (
-                        <p className="text-xs text-gray-500">Scoped to: {documentName}</p>
+                        <p style={{ margin: "2px 0 0", fontSize: "12px", color: "#6b7280" }}>
+                            {documentName}
+                        </p>
                     )}
                 </div>
                 {onClose && (
                     <button
                         type="button"
                         onClick={onClose}
-                        className="rounded px-2 py-1 text-sm text-gray-500 hover:bg-gray-100"
+                        className="secondary-button compact"
                     >
                         Close
                     </button>
                 )}
             </div>
 
-            {documentId && (
-                <div className="mb-3 flex flex-wrap gap-2">
-                    <button
-                        type="button"
-                        disabled={loading}
-                        onClick={() => {
-                            const q = "Summarize this document";
-                            setQuestion(q);
-                            handleAsk(q);
+            <div
+                style={{
+                    flex: 1,
+                    overflowY: "auto",
+                    padding: "16px 4px",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "12px",
+                }}
+            >
+                {messages.length === 0 && !loading && (
+                    <div
+                        style={{
+                            margin: "auto",
+                            textAlign: "center",
+                            color: "#9ca3af",
+                            fontSize: "13px",
+                            maxWidth: "280px",
                         }}
-                        className="rounded bg-indigo-50 px-3 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-100 disabled:opacity-50"
                     >
-                        Summarize this document
-                    </button>
-                </div>
-            )}
+                        Ask any question or request a summary of this document.
+                    </div>
+                )}
+
+                {messages.map((msg, idx) =>
+                    msg.role === "user" ? (
+                        <div
+                            key={idx}
+                            style={{
+                                alignSelf: "flex-end",
+                                maxWidth: "82%",
+                                background: "#2563eb",
+                                color: "#ffffff",
+                                padding: "10px 14px",
+                                borderRadius: "14px 14px 4px 14px",
+                                fontSize: "13.5px",
+                                lineHeight: 1.5,
+                                whiteSpace: "pre-wrap",
+                            }}
+                        >
+                            {msg.text}
+                        </div>
+                    ) : (
+                        <div
+                            key={idx}
+                            style={{
+                                alignSelf: "flex-start",
+                                maxWidth: "90%",
+                                background: msg.error ? "#fef2f2" : "#f8fafc",
+                                border: `1px solid ${msg.error ? "#fecaca" : "#e2e8f0"}`,
+                                color: msg.error ? "#b91c1c" : "#1e293b",
+                                padding: "12px 14px",
+                                borderRadius: "14px 14px 14px 4px",
+                                fontSize: "13.5px",
+                                lineHeight: 1.55,
+                            }}
+                        >
+                            {msg.error ? (
+                                <span>{msg.error}</span>
+                            ) : (
+                                <>
+                                    <div
+                                        style={{
+                                            display: "flex",
+                                            flexWrap: "wrap",
+                                            alignItems: "center",
+                                            gap: "6px",
+                                            marginBottom: "6px",
+                                            fontSize: "11px",
+                                        }}
+                                    >
+                                        <span
+                                            style={{
+                                                background: "#e2e8f0",
+                                                color: "#334155",
+                                                padding: "2px 7px",
+                                                borderRadius: "999px",
+                                                fontWeight: 600,
+                                            }}
+                                        >
+                                            {msg.intent === "document_summary" ? "Full Summary" : "RAG Answer"}
+                                        </span>
+                                        {msg.cached && (
+                                            <span
+                                                style={{
+                                                    background: "#dcfce7",
+                                                    color: "#166534",
+                                                    padding: "2px 7px",
+                                                    borderRadius: "999px",
+                                                    fontWeight: 600,
+                                                }}
+                                            >
+                                                Cached
+                                            </span>
+                                        )}
+                                        {msg.model && (
+                                            <span style={{ color: "#64748b" }}>{msg.model}</span>
+                                        )}
+                                    </div>
+
+                                    <div style={{ whiteSpace: "pre-wrap" }}>{msg.text}</div>
+
+                                    {/* {msg.sources && msg.sources.length > 0 && (
+                                        <div
+                                            style={{
+                                                marginTop: "10px",
+                                                paddingTop: "8px",
+                                                borderTop: "1px solid #e2e8f0",
+                                                fontSize: "11.5px",
+                                                color: "#475569",
+                                            }}
+                                        >
+                                            <strong style={{ display: "block", marginBottom: "4px" }}>
+                                                Sources
+                                            </strong>
+                                            {msg.sources.map((src) => (
+                                                <div key={src.source_id}>
+                                                    <strong>[{src.source_id}]</strong> {src.document_name} (Chunk{" "}
+                                                    {src.chunk_index}, Pages:{" "}
+                                                    {(src.page_numbers || []).join(", ") || "N/A"})
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )} */}
+                                </>
+                            )}
+                        </div>
+                    )
+                )}
+
+                {loading && (
+                    <div
+                        style={{
+                            alignSelf: "flex-start",
+                            background: "#f8fafc",
+                            border: "1px solid #e2e8f0",
+                            color: "#64748b",
+                            padding: "10px 14px",
+                            borderRadius: "14px 14px 14px 4px",
+                            fontSize: "13px",
+                        }}
+                    >
+                        Thinking...
+                    </div>
+                )}
+                <div ref={messagesEndRef} />
+            </div>
 
             <form
                 onSubmit={(e) => {
                     e.preventDefault();
                     handleAsk();
                 }}
-                className="mb-4 flex gap-2"
+                style={{
+                    display: "flex",
+                    gap: "8px",
+                    paddingTop: "12px",
+                    borderTop: "1px solid #e5e7eb",
+                }}
             >
                 <input
                     type="text"
                     value={question}
                     onChange={(e) => setQuestion(e.target.value)}
-                    placeholder="Ask a question or request a full summary..."
-                    className="flex-1 rounded border border-gray-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+                    placeholder="Message AI Assistant..."
+                    style={{
+                        flex: 1,
+                        padding: "10px 12px",
+                        borderRadius: "8px",
+                        border: "1px solid #cbd5e1",
+                        fontSize: "13.5px",
+                        outline: "none",
+                    }}
                 />
                 <button
                     type="submit"
                     disabled={loading || !question.trim()}
-                    className="rounded bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50"
+                    className="primary-button"
                 >
-                    {loading ? "Thinking..." : "Ask"}
+                    Send
                 </button>
             </form>
-
-            {error && (
-                <div className="mb-4 rounded border border-red-200 bg-red-50 p-3 text-sm text-red-700">
-                    {error}
-                </div>
-            )}
-
-            {result && (
-                <div className="flex-1 overflow-y-auto rounded border border-gray-200 bg-gray-50 p-4">
-                    <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
-                        <span className="rounded bg-gray-200 px-2 py-0.5 font-medium text-gray-700">
-                            {result.intent === "document_summary" ? "Full Summary" : "RAG Answer"}
-                        </span>
-                        {result.cached && (
-                            <span className="rounded bg-green-100 px-2 py-0.5 font-medium text-green-800">
-                                Cached Summary
-                            </span>
-                        )}
-                        {result.model && (
-                            <span className="text-gray-500">Model: {result.model}</span>
-                        )}
-                    </div>
-
-                    <div className="whitespace-pre-wrap text-sm text-gray-800">
-                        {result.summary || result.answer}
-                    </div>
-
-                    {result.sources && result.sources.length > 0 && (
-                        <div className="mt-4 border-t pt-2">
-                            <p className="mb-1 text-xs font-semibold text-gray-600">Sources:</p>
-                            <ul className="space-y-1 text-xs text-gray-600">
-                                {result.sources.map((src) => (
-                                    <li key={src.source_id}>
-                                        <span className="font-semibold">[{src.source_id}]</span>{" "}
-                                        {src.document_name} (Chunk {src.chunk_index}, Pages:{" "}
-                                        {(src.page_numbers || []).join(", ") || "N/A"})
-                                    </li>
-                                ))}
-                            </ul>
-                        </div>
-                    )}
-                </div>
-            )}
         </div>
     );
 }
@@ -136,8 +270,11 @@ export function AIAssistantModal({ isOpen, onClose, projectId, documentId = null
     if (!isOpen) return null;
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-            <div className="w-full max-w-2xl rounded-lg bg-white p-6 shadow-xl">
+        <div className="modal-overlay">
+            <div
+                className="modal"
+                style={{ width: "100%", maxWidth: "680px", height: "75vh", display: "flex", flexDirection: "column" }}
+            >
                 <AIAssistantPanel
                     projectId={projectId}
                     documentId={documentId}
