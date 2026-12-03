@@ -7,12 +7,24 @@ organization_id and project_id tenant isolation.
 
 import hashlib
 import os
-from uuid import UUID, uuid4
+from uuid import NAMESPACE_DNS, UUID, uuid4, uuid5
 
 import psycopg
 from psycopg.rows import dict_row
 
 from app.schemas.summarization import SummaryCacheRecord, SummaryChunk
+
+
+def _coerce_uuid(value: str | None) -> UUID | None:
+    if value is None:
+        return None
+    s = str(value).strip()
+    if not s:
+        return None
+    try:
+        return UUID(s)
+    except ValueError:
+        return uuid5(NAMESPACE_DNS, s)
 
 
 def fetch_document_chunks_for_summary(
@@ -42,9 +54,9 @@ def fetch_document_chunks_for_summary(
             "document_id, organization_id, and project_id are all required."
         )
 
-    doc_uuid = UUID(str(document_id))
-    org_uuid = UUID(str(organization_id))
-    proj_uuid = UUID(str(project_id))
+    doc_uuid = _coerce_uuid(document_id)
+    org_uuid = _coerce_uuid(organization_id)
+    proj_uuid = _coerce_uuid(project_id)
 
     db_url = database_url or os.getenv("DOCU_DATABASE_URL")
     if not db_url:
@@ -196,9 +208,9 @@ def get_cached_summary(
                 LIMIT 1
                 """,
                 (
-                    UUID(str(organization_id)),
-                    UUID(str(project_id)),
-                    UUID(str(document_id)),
+                    _coerce_uuid(organization_id),
+                    _coerce_uuid(project_id),
+                    _coerce_uuid(document_id),
                     document_version,
                     summary_type,
                     model_name,
@@ -286,9 +298,9 @@ def save_summary_cache(
                 """,
                 (
                     record_id,
-                    UUID(str(organization_id)),
-                    UUID(str(project_id)),
-                    UUID(str(document_id)),
+                    _coerce_uuid(organization_id),
+                    _coerce_uuid(project_id),
+                    _coerce_uuid(document_id),
                     summary_type,
                     summary_text,
                     model_name,

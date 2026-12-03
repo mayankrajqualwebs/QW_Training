@@ -69,14 +69,22 @@ async def verify_upload(
         file_id=file_id,
         user=user,
     )
+    file_model = await file_controller.service._get_file_and_check_access(
+        file_id, user.id
+    )
+    project, _ = await file_controller.service._get_project_and_check_access(
+        str(file_model.projectId), user.id
+    )
 
     background_tasks.add_task(
         run_s3_document_pipeline_async,
-        file_id=str(file_record.id),
-        s3_key=file_record.s3_key,
-        file_name=file_record.name,
-        organization_id=str(getattr(file_record, "organization_id", "") or "") or None,
-        project_id=str(file_record.project_id) if getattr(file_record, "project_id", None) else None,
+        file_id=str(file_model.id),
+        s3_key=getattr(file_model, "objectKey", None) or getattr(file_model, "s3Key", None),
+        file_name=file_model.name,
+        organization_id=str(project.organizationId),
+        project_id=str(project.id),
+        content_type=getattr(file_model, "contentType", None),
+        original_name=getattr(file_model, "originalName", None),
     )
 
     return file_record
@@ -307,19 +315,26 @@ async def retry_file_processing(
     user=Depends(get_current_user),
 ):
     """Retries AI preprocessing for a verified/uploaded file."""
-    file_record = await file_controller.get_file(file_id=file_id, user=user)
+    file_model = await file_controller.service._get_file_and_check_access(
+        file_id, user.id
+    )
+    project, _ = await file_controller.service._get_project_and_check_access(
+        str(file_model.projectId), user.id
+    )
 
     background_tasks.add_task(
         run_s3_document_pipeline_async,
-        file_id=str(file_record.id),
-        s3_key=file_record.s3_key,
-        file_name=file_record.name,
-        organization_id=str(getattr(file_record, "organization_id", "") or "") or None,
-        project_id=str(file_record.project_id) if getattr(file_record, "project_id", None) else None,
+        file_id=str(file_model.id),
+        s3_key=getattr(file_model, "objectKey", None) or getattr(file_model, "s3Key", None),
+        file_name=file_model.name,
+        organization_id=str(project.organizationId),
+        project_id=str(project.id),
+        content_type=getattr(file_model, "contentType", None),
+        original_name=getattr(file_model, "originalName", None),
     )
 
     return {
-        "document_id": str(file_record.id),
+        "document_id": str(file_model.id),
         "status": "PENDING",
         "message": "AI document processing queued.",
     }

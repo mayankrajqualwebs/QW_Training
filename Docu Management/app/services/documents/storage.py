@@ -1,5 +1,17 @@
 import os
-from uuid import UUID
+from uuid import NAMESPACE_DNS, UUID, uuid5
+
+
+def _coerce_uuid(value: str | None) -> UUID | None:
+    if value is None:
+        return None
+    s = str(value).strip()
+    if not s:
+        return None
+    try:
+        return UUID(s)
+    except ValueError:
+        return uuid5(NAMESPACE_DNS, s)
 
 import psycopg
 from psycopg.types.json import Jsonb
@@ -82,15 +94,13 @@ def store_embedded_document(
             "Cannot store a document without chunks."
         )
 
-    document_id = UUID(
-        str(embedded_document.document_id)
-    )
+    document_id = _coerce_uuid(str(embedded_document.document_id))
 
     org_id_raw = organization_id or getattr(embedded_document, "organization_id", None)
     proj_id_raw = project_id or getattr(embedded_document, "project_id", None)
 
-    org_uuid = UUID(str(org_id_raw)) if org_id_raw else None
-    proj_uuid = UUID(str(proj_id_raw)) if proj_id_raw else None
+    org_uuid = _coerce_uuid(org_id_raw)
+    proj_uuid = _coerce_uuid(proj_id_raw)
 
     with psycopg.connect(database_url) as connection:
         ensure_document_storage_schema(connection)
@@ -150,8 +160,8 @@ def store_embedded_document(
                 chunk_org_raw = getattr(chunk, "organization_id", None) or org_id_raw
                 chunk_proj_raw = getattr(chunk, "project_id", None) or proj_id_raw
 
-                chunk_org_uuid = UUID(str(chunk_org_raw)) if chunk_org_raw else org_uuid
-                chunk_proj_uuid = UUID(str(chunk_proj_raw)) if chunk_proj_raw else proj_uuid
+                chunk_org_uuid = _coerce_uuid(chunk_org_raw) or org_uuid
+                chunk_proj_uuid = _coerce_uuid(chunk_proj_raw) or proj_uuid
 
                 contextual_text = getattr(chunk, "contextual_text", None)
                 indexing_text = contextual_text or chunk.text
@@ -222,9 +232,9 @@ def update_document_status(
     if not database_url:
         raise RuntimeError("DOCU_DATABASE_URL is not configured.")
 
-    doc_uuid = UUID(str(document_id))
-    org_uuid = UUID(str(organization_id)) if organization_id else None
-    proj_uuid = UUID(str(project_id)) if project_id else None
+    doc_uuid = _coerce_uuid(document_id)
+    org_uuid = _coerce_uuid(organization_id)
+    proj_uuid = _coerce_uuid(project_id)
 
     with psycopg.connect(database_url) as connection:
         ensure_document_storage_schema(connection)
@@ -276,7 +286,7 @@ def get_document_status(
     if not database_url:
         raise RuntimeError("DOCU_DATABASE_URL is not configured.")
 
-    doc_uuid = UUID(str(document_id))
+    doc_uuid = _coerce_uuid(document_id)
     with psycopg.connect(database_url) as connection:
         ensure_document_storage_schema(connection)
         with connection.cursor() as cursor:

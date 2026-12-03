@@ -12,7 +12,6 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import StreamingResponse
 
 from app.controllers.file_controller import file_controller
-from app.controllers.project_controller import project_controller
 from app.core.dependencies import get_current_user
 from app.schemas.ai import AIAssistantAskRequest, AIAssistantAskResponse
 from app.schemas.summarization import SummaryRequest
@@ -21,11 +20,24 @@ from app.services.documents.answer_generation import (
     generate_grounded_answer_stream,
 )
 from app.services.documents.context_builder import build_rag_context
+from app.services.documents.pipeline_runner import run_s3_document_pipeline_async
 from app.services.documents.search import search_similar_chunks
+from app.services.documents.storage import get_document_status
 from app.services.summarization.intent_router import route_user_intent
 from app.services.summarization.summary_service import summarize_document
 
 router = APIRouter(tags=["AI Assistant"])
+
+
+def _get_field(record, *names):
+    for name in names:
+        if isinstance(record, dict) and name in record and record[name] is not None:
+            return record[name]
+        if hasattr(record, name):
+            val = getattr(record, name, None)
+            if val is not None:
+                return val
+    return None
 
 
 @router.post(
@@ -41,8 +53,34 @@ async def ask_ai_assistant(
     Authenticated AI Assistant endpoint.
     Automatically routes between full-document summarization and 2-stage RAG.
     """
-    project = await project_controller.get_project(project_id=project_id, user=user)
-    org_id = str(project.organization_id)
+    project, _ = await file_controller.service._get_project_and_check_access(
+        project_id, user.id
+    )
+    org_id = str(project.organizationId)
+
+    if data.document_id:
+        file_model = await file_controller.service._get_file_and_check_access(
+            data.document_id, user.id
+        )
+        file_id_val = str(file_model.id)
+        # Auto-ingest if the file was uploaded before pipeline integration or failed earlier
+        doc_status = await asyncio.to_thread(get_document_status, file_id_val)
+        if doc_status is None or doc_status.get("status") != "READY":
+            s3_key = (
+                getattr(file_model, "objectKey", None)
+                or getattr(file_model, "s3Key", None)
+                or getattr(file_model, "s3_key", None)
+            )
+            if s3_key:
+                await run_s3_document_pipeline_async(
+                    file_id=file_id_val,
+                    s3_key=s3_key,
+                    file_name=file_model.name,
+                    organization_id=org_id,
+                    project_id=project_id,
+                    content_type=getattr(file_model, "contentType", None),
+                    original_name=getattr(file_model, "originalName", None),
+                )
 
     intent = route_user_intent(data.question, data.document_id)
 
@@ -52,8 +90,8 @@ async def ask_ai_assistant(
                 summarize_document,
                 SummaryRequest(
                     document_id=data.document_id,
-                    organization_id=org_id,
-                    project_id=str(project.id),
+                    organization_id=org_id or "",
+                    project_id=project_id,
                 ),
             )
             return AIAssistantAskResponse(
@@ -76,7 +114,7 @@ async def ask_ai_assistant(
         top_k=data.top_k,
         document_id=data.document_id,
         organization_id=org_id,
-        project_id=str(project.id),
+        project_id=project_id,
         search_mode=data.search_mode,
         rerank=data.rerank,
     )
@@ -125,15 +163,39 @@ async def get_file_summary(
     """
     Fetch (from cache) or generate a full-document summary for an authorized file.
     """
-    file_record = await file_controller.get_file(file_id=file_id, user=user)
-    org_id = str(getattr(file_record, "organization_id", "") or "")
-    proj_id = str(file_record.project_id)
+    file_model = await file_controller.service._get_file_and_check_access(
+        file_id, user.id
+    )
+    project, _ = await file_controller.service._get_project_and_check_access(
+        str(file_model.projectId), user.id
+    )
+    file_id_val = str(file_model.id)
+    org_id = str(project.organizationId)
+    proj_id = str(project.id)
+
+    doc_status = await asyncio.to_thread(get_document_status, file_id_val)
+    if doc_status is None or doc_status.get("status") != "READY":
+        s3_key = (
+            getattr(file_model, "objectKey", None)
+            or getattr(file_model, "s3Key", None)
+            or getattr(file_model, "s3_key", None)
+        )
+        if s3_key:
+            await run_s3_document_pipeline_async(
+                file_id=file_id_val,
+                s3_key=s3_key,
+                file_name=file_model.name,
+                organization_id=org_id,
+                project_id=proj_id,
+                content_type=getattr(file_model, "contentType", None),
+                original_name=getattr(file_model, "originalName", None),
+            )
 
     try:
         summary_res = await asyncio.to_thread(
             summarize_document,
             SummaryRequest(
-                document_id=str(file_record.id),
+                document_id=file_id_val,
                 organization_id=org_id,
                 project_id=proj_id,
                 force_refresh=force_refresh,

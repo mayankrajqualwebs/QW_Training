@@ -1,5 +1,17 @@
 import os
-from uuid import UUID
+from uuid import NAMESPACE_DNS, UUID, uuid5
+
+
+def _coerce_uuid(value: str | None) -> UUID | None:
+    if value is None:
+        return None
+    s = str(value).strip()
+    if not s:
+        return None
+    try:
+        return UUID(s)
+    except ValueError:
+        return uuid5(NAMESPACE_DNS, s)
 
 import psycopg
 from psycopg.rows import dict_row
@@ -67,26 +79,13 @@ def search_similar_chunks(
         )
 
     document_uuids = (
-        [UUID(str(item)) for item in document_ids]
+        [_coerce_uuid(item) for item in document_ids]
         if document_ids is not None
         else None
     )
-    document_uuid = (
-        UUID(str(document_id))
-        if document_id is not None
-        else None
-    )
-
-    org_uuid = (
-        UUID(str(organization_id))
-        if organization_id is not None
-        else None
-    )
-    proj_uuid = (
-        UUID(str(project_id))
-        if project_id is not None
-        else None
-    )
+    document_uuid = _coerce_uuid(document_id)
+    org_uuid = _coerce_uuid(organization_id)
+    proj_uuid = _coerce_uuid(project_id)
 
     config = config or EmbeddingConfig()
 

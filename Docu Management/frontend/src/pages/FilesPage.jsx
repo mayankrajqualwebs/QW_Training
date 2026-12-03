@@ -6,6 +6,7 @@ import { fileService } from "../services";
 import { errorMessage } from "../utils/error";
 import { EmptyMessage } from "../components/EmptyMessage";
 import { FileUpload } from "../features/files/components/FileUpload";
+import { AIAssistantPanel } from "../components/AIAssistantModal";
 
 
 export function FilesPage() {
@@ -183,16 +184,7 @@ export function FilesPage() {
                     onChange={(e) => setSearchQuery(e.target.value)}
                 />
 
-                <div
-                    className="filter-buttons"
-                    style={{
-                        display: "flex",
-                        alignItems: "center",
-                        flexWrap: "wrap",
-                        gap: "8px",
-                        marginTop: "8px",
-                    }}
-                >
+                <div className="filter-buttons">
                     {["ALL", "UPLOADED", "PENDING"].map((status) => (
                         <button
                             key={status}
@@ -216,7 +208,7 @@ export function FilesPage() {
                             <div>
                                 <h3>{preview.file.name}</h3>
                                 <p className="text-muted">
-                                    Document Preview
+                                    Document Preview &amp; AI Assistant
                                 </p>
                             </div>
 
@@ -228,7 +220,8 @@ export function FilesPage() {
                             </button>
                         </div>
 
-                        <div className="document-preview-body">
+                        <div className="document-preview-split">
+                            <div className="document-preview-body">
                             {preview.loading ? (
                                 <p>Preparing document preview...</p>
                             ) : preview.error ? (
@@ -269,6 +262,15 @@ export function FilesPage() {
                                     </div>
                                 )
                             ) : null}
+                            </div>
+
+                            <div className="document-preview-ai-pane">
+                                <AIAssistantPanel
+                                    projectId={projectId}
+                                    documentId={preview.file.id}
+                                    documentName={preview.file.name}
+                                />
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -408,15 +410,7 @@ export function FilesPage() {
                                                 ).toLocaleDateString()}
                                             </td>
                                             <td>
-                                                <div
-                                                    className="action-buttons"
-                                                    style={{
-                                                        display: "flex",
-                                                        alignItems: "center",
-                                                        flexWrap: "wrap",
-                                                        gap: "8px",
-                                                    }}
-                                                >
+                                                <div className="action-buttons">
                                                     <button
                                                         className="secondary-button compact"
                                                         onClick={() => handlePreview(file)}

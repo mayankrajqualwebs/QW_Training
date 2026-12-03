@@ -8,6 +8,7 @@ tenant-scoped chunk retrieval, PostgreSQL caching, and final synthesis.
 import os
 
 from app.repositories.summary_repository import (
+    _coerce_uuid,
     compute_chunks_content_hash,
     fetch_document_chunks_for_summary,
     get_cached_summary,
@@ -108,7 +109,7 @@ def summarize_document(
         model_name=target_model,
     )
 
-    if str(doc_info["document_id"]) != str(request.document_id):
+    if str(doc_info["document_id"]) != str(_coerce_uuid(request.document_id)):
         raise ValueError(
             f"Document ID mismatch: expected {request.document_id}, "
             f"got {doc_info['document_id']}."

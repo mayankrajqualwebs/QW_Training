@@ -21,6 +21,7 @@ async def process_document_pipeline_async(
     document_id: str | None = None,
     organization_id: str | None = None,
     project_id: str | None = None,
+    document_name: str | None = None,
     chunking_config: ChunkingConfig | None = None,
     embedding_config: EmbeddingConfig | None = None,
     database_url: str | None = None,
@@ -33,7 +34,7 @@ async def process_document_pipeline_async(
     """
     path = Path(file_path)
     doc_id = document_id or str(uuid4())
-    doc_name = path.name
+    doc_name = document_name or path.name
     doc_type = path.suffix.lstrip(".").lower() or "unknown"
 
     def _set_status(status: str, progress: int, error: str | None = None) -> None:
@@ -55,6 +56,7 @@ async def process_document_pipeline_async(
         # Stage 1: Extraction
         await asyncio.to_thread(_set_status, "EXTRACTING", 10)
         extracted = await asyncio.to_thread(extract_document, path)
+        extracted.document_name = doc_name
 
         # Stage 2: Parallel OCR fallback (PDF only)
         if path.suffix.lower() == ".pdf":
@@ -113,12 +115,35 @@ async def process_document_pipeline_async(
         raise
 
 
+def _resolve_doc_extension(
+    file_name: str,
+    s3_key: str,
+    content_type: str | None = None,
+    original_name: str | None = None,
+) -> str | None:
+    if content_type:
+        ct = content_type.lower().split(";")[0].strip()
+        if ct == "application/pdf":
+            return ".pdf"
+        if ct == "application/vnd.openxmlformats-officedocument.wordprocessingml.document":
+            return ".docx"
+
+    for candidate in (original_name, file_name, s3_key):
+        if candidate:
+            ext = Path(candidate).suffix.lower()
+            if ext in {".pdf", ".docx"}:
+                return ext
+    return None
+
+
 async def run_s3_document_pipeline_async(
     file_id: str,
     s3_key: str,
     file_name: str,
     organization_id: str | None = None,
     project_id: str | None = None,
+    content_type: str | None = None,
+    original_name: str | None = None,
     database_url: str | None = None,
 ) -> dict[str, Any] | None:
     """
@@ -129,7 +154,12 @@ async def run_s3_document_pipeline_async(
     import tempfile
     from app.services.storage_service import StorageService
 
-    ext = Path(file_name).suffix.lower()
+    ext = _resolve_doc_extension(
+        file_name=file_name,
+        s3_key=s3_key,
+        content_type=content_type,
+        original_name=original_name,
+    )
     if ext not in {".pdf", ".docx"}:
         # Unsupported file types for AI ingestion are skipped cleanly
         return None
@@ -147,6 +177,7 @@ async def run_s3_document_pipeline_async(
             document_id=file_id,
             organization_id=organization_id,
             project_id=project_id,
+            document_name=file_name,
             database_url=database_url,
         )
     finally:
