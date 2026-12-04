@@ -15,15 +15,10 @@ from app.controllers.file_controller import file_controller
 from app.core.dependencies import get_current_user
 from app.schemas.ai import AIAssistantAskRequest, AIAssistantAskResponse
 from app.schemas.summarization import SummaryRequest
-from app.services.documents.answer_generation import (
-    generate_grounded_answer,
-    generate_grounded_answer_stream,
-)
-from app.services.documents.context_builder import build_rag_context
+from app.services.ai_orchestrator import finalize_rag_answer, orchestrate_ai_request
+from app.services.documents.answer_generation import generate_grounded_answer_stream
 from app.services.documents.pipeline_runner import run_s3_document_pipeline_async
-from app.services.documents.search import search_similar_chunks
 from app.services.documents.storage import get_document_status
-from app.services.summarization.intent_router import route_user_intent
 from app.services.summarization.summary_service import summarize_document
 
 router = APIRouter(tags=["AI Assistant"])
@@ -82,47 +77,25 @@ async def ask_ai_assistant(
                     original_name=getattr(file_model, "originalName", None),
                 )
 
-    intent = route_user_intent(data.question, data.document_id)
+    try:
+        orch = await asyncio.to_thread(
+            orchestrate_ai_request,
+            question=data.question,
+            project_id=project_id,
+            organization_id=org_id,
+            document_id=data.document_id,
+            top_k=data.top_k,
+            search_mode=data.search_mode,
+            rerank=data.rerank,
+            max_context_chars=data.max_context_chars,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
 
-    if intent == "document_summary":
-        try:
-            summary_res = await asyncio.to_thread(
-                summarize_document,
-                SummaryRequest(
-                    document_id=data.document_id,
-                    organization_id=org_id or "",
-                    project_id=project_id,
-                ),
-            )
-            return AIAssistantAskResponse(
-                intent="document_summary",
-                model=summary_res.model,
-                document_id=summary_res.document_id,
-                summary=summary_res.summary,
-                summary_type=summary_res.summary_type,
-                cached=summary_res.cached,
-                source_chunks=summary_res.source_chunks,
-                metadata=summary_res.metadata,
-            )
-        except ValueError as exc:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
+    if orch["response"] is not None:
+        return orch["response"]
 
-    # RAG Pipeline
-    results = await asyncio.to_thread(
-        search_similar_chunks,
-        query=data.question,
-        top_k=data.top_k,
-        document_id=data.document_id,
-        organization_id=org_id,
-        project_id=project_id,
-        search_mode=data.search_mode,
-        rerank=data.rerank,
-    )
-    rag_ctx = build_rag_context(
-        results,
-        max_context_chars=data.max_context_chars,
-        reorder_for_attention=True,
-    )
+    rag_ctx = orch["rag_context"]
 
     if data.stream:
         def _sse_generator():
@@ -136,22 +109,7 @@ async def ask_ai_assistant(
 
         return StreamingResponse(_sse_generator(), media_type="text/event-stream")
 
-    answer_res = await asyncio.to_thread(
-        generate_grounded_answer,
-        question=data.question,
-        rag_context=rag_ctx,
-    )
-
-    return AIAssistantAskResponse(
-        intent="rag",
-        model=answer_res.get("model"),
-        answer=answer_res.get("answer"),
-        sources=answer_res.get("sources", []),
-        metadata={
-            "used_chunks": rag_ctx.get("used_chunks"),
-            "context_chars": rag_ctx.get("context_chars"),
-        },
-    )
+    return await asyncio.to_thread(finalize_rag_answer, data.question, rag_ctx)
 
 
 @router.get("/files/{file_id}/summary")

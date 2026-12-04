@@ -73,7 +73,7 @@ def _summarize_single_batch(
         raise RuntimeError("GEMINI_MODEL is missing from environment.")
 
     models_to_try = [selected_model]
-    for fallback in ["gemini-2.5-flash", "gemini-2.0-flash"]:
+    for fallback in ["gemini-2.5-flash"]:
         if fallback not in models_to_try:
             models_to_try.append(fallback)
 
