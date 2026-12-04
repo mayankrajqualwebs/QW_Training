@@ -27,60 +27,62 @@ def rerank_chunks(
     model_name: str | None = None,
     score_threshold: float | None = None,
 ) -> list[dict]:
-    """
-    Rerank a list of candidate chunks against a query using a Cross-Encoder.
-
-    A cross-encoder performs joint self-attention across (query, text) tokens,
-    yielding significantly higher retrieval precision than bi-encoder vector similarity.
-
-    Args:
-        query: User search query.
-        chunks: List of chunk dictionaries (must contain "text").
-        top_k: Maximum number of highest-scoring chunks to return.
-        model_name: Optional custom cross-encoder model name.
-        score_threshold: Optional minimum normalized score filter (0.0 to 1.0).
-
-    Returns:
-        List of reranked chunk dictionaries, sorted descending by rerank_score.
-    """
     if not chunks:
         return []
 
     if not query or not query.strip():
         raise ValueError("Search query cannot be empty for reranking.")
 
+    if top_k < 1:
+        raise ValueError("top_k must be at least 1.")
+
+    if score_threshold is not None and not 0.0 <= score_threshold <= 1.0:
+        raise ValueError("score_threshold must be between 0 and 1.")
+
     clean_query = query.strip()
     target_model_name = model_name or DEFAULT_RERANKER_MODEL
     model = load_reranker_model(target_model_name)
 
-    # Prepare (query, text) pairs - prefer contextual_text if available for full topic grounding
     pairs = [
-        [clean_query, chunk.get("contextual_text") or chunk.get("text", "")]
+        [
+            clean_query,
+            (chunk.get("contextual_text") or chunk.get("text") or "").strip(),
+        ]
         for chunk in chunks
     ]
 
-    # Predict cross-encoder raw logits
-    raw_scores = model.predict(pairs)
+    raw_scores = np.asarray(model.predict(pairs)).reshape(-1)
+
+    if len(raw_scores) != len(chunks):
+        raise RuntimeError(
+            "Cross-encoder returned a different number of scores "
+            "than the number of input chunks."
+        )
 
     reranked = []
+
     for chunk, raw_score in zip(chunks, raw_scores):
         score_float = float(raw_score)
-        # Apply sigmoid to normalize logit to [0, 1] probability range
-        norm_score = float(1.0 / (1.0 + np.exp(-score_float)))
+
+        # Stable sigmoid transformation.
+        norm_score = float(
+            1.0 / (1.0 + np.exp(-np.clip(score_float, -500, 500)))
+        )
 
         updated_chunk = {
             **chunk,
             "rerank_score": norm_score,
             "rerank_raw_score": score_float,
             "reranker_model": target_model_name,
-            # Update effective similarity so downstream context builders use reranked confidence
-            "similarity": norm_score,
+            # Preserve original vector similarity and RRF scores.
         }
 
         if score_threshold is None or norm_score >= score_threshold:
             reranked.append(updated_chunk)
 
-    # Sort descending by rerank_score
-    reranked.sort(key=lambda c: c["rerank_score"], reverse=True)
+    reranked.sort(
+        key=lambda chunk: chunk["rerank_score"],
+        reverse=True,
+    )
 
     return reranked[:top_k]

@@ -10,8 +10,8 @@ def _coerce_uuid(value: str | None) -> UUID | None:
         return None
     try:
         return UUID(s)
-    except ValueError:
-        return uuid5(NAMESPACE_DNS, s)
+    except ValueError as exc:
+        raise ValueError(f"Invalid UUID: {s}") from exc
 
 import psycopg
 from psycopg.rows import dict_row
@@ -397,9 +397,19 @@ def search_similar_chunks(
         item = {
             **result,
             "document_id": str(result["document_id"]),
-            "organization_id": str(result["organization_id"]) if result.get("organization_id") else None,
-            "project_id": str(result["project_id"]) if result.get("project_id") else None,
-            "similarity": effective_similarity,
+            "organization_id": (
+                str(result["organization_id"])
+                if result.get("organization_id") else None
+            ),
+            "project_id": (
+                str(result["project_id"])
+                if result.get("project_id") else None
+            ),
+            "similarity": (
+                float(raw_similarity)
+                if raw_similarity is not None
+                else None
+            ),
         }
 
         if rrf_score is not None:

@@ -142,6 +142,8 @@ def route_intent_with_retrieval(
     organization_id: str | None = None,
     project_id: str | None = None,
     top_k: int = 5,
+    search_mode: str = "hybrid",
+    rerank: bool = True,
 ) -> IntentRoutingResult:
     """
     Stage 1 Intent Router:
@@ -187,7 +189,7 @@ def route_intent_with_retrieval(
 
     # 3. Evaluate retrieval confidence
     if chunks:
-        top_score = float(chunks[0].get("similarity", 0.0))
+        top_score = float(chunks[0].get("rerank_score") or 0.0)
         second_score = float(chunks[1].get("similarity", 0.0)) if len(chunks) > 1 else 0.0
         score_gap = top_score - second_score
 

@@ -1,680 +1,768 @@
 
 """
-Intent Router
-=============
+Context Sufficiency Evaluator
+==============================
 
-Stage 1 decision service.
+Stage 2 decision service.
 
-Classifies a user's document-related request into:
+Evaluates whether retrieved document chunks provide enough relevant
+evidence to answer a user's question.
 
-1. rag
-   Specific questions, facts, definitions, sections, pages,
-   tables, figures, or targeted document queries.
+Responsibilities:
+    1. Validate the question and retrieved chunks.
+    2. Measure query-term coverage in retrieved context.
+    3. Evaluate available retrieval and reranking signals.
+    4. Determine whether the current context is sufficient.
+    5. Recommend one controlled next action.
 
-2. document_summary
-   Requests for an overall, full-document, or complete summary.
-
-Decision strategy:
-    1. Validate document and query.
-    2. Detect deterministic intent.
-    3. Use Gemini for ambiguous requests.
-    4. Retrieve relevant chunks only for RAG requests.
+Supported actions:
+    - answer
+    - broader_retrieval
+    - document_summary
+    - insufficient_evidence
 
 Important:
-    Embedding similarity measures semantic relevance, not user intent.
-    Therefore, retrieval confidence must never override intent classification.
+    Retrieval scores have different meanings and scales.
+
+    rerank_score:
+        Cross-encoder sigmoid-transformed relevance score.
+        Not a calibrated probability.
+
+    similarity:
+        Vector similarity when a dense result is available.
+        Never assume it contains a vector score for every search mode.
+
+    rrf_score:
+        Reciprocal Rank Fusion score.
+
+    text_rank:
+        PostgreSQL full-text search ranking score.
+
+    These scores must not be treated as interchangeable.
 """
 
-from dataclasses import dataclass, field
-import json
 import logging
 import os
 import re
+from dataclasses import dataclass, field
 from typing import Any, Literal
-
-from google import genai
-from google.genai import types
-
-from app.services.documents.search import search_similar_chunks
 
 
 logger = logging.getLogger(__name__)
 
-IntentType = Literal["rag", "document_summary"]
+
+# ============================================================
+# Types
+# ============================================================
+
+RecommendedAction = Literal[
+    "answer",
+    "broader_retrieval",
+    "document_summary",
+    "insufficient_evidence",
+]
 
 
 # ============================================================
 # Configuration
 # ============================================================
 
-DEFAULT_TOP_K = 5
+# Cross-encoder sigmoid score thresholds.
+# These are initial heuristics and should be tuned using real queries.
+DEFAULT_RERANK_STRONG_THRESHOLD = 0.55
+DEFAULT_RERANK_WEAK_THRESHOLD = 0.35
 
-GEMINI_CONFIDENCE_THRESHOLD = 0.70
+# Vector cosine similarity thresholds.
+DEFAULT_VECTOR_STRONG_THRESHOLD = 0.50
+DEFAULT_VECTOR_WEAK_THRESHOLD = 0.35
 
-DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
+# Query-term coverage thresholds.
+DEFAULT_COVERAGE_STRONG_THRESHOLD = 0.25
+DEFAULT_COVERAGE_WEAK_THRESHOLD = 0.10
 
+# Number of highest-ranked chunks used for coverage evaluation.
+DEFAULT_EVALUATION_TOP_N = 3
 
-# ============================================================
-# Scoped query patterns
-# ============================================================
-
-# These patterns indicate that the user is asking about a
-# particular part of the document rather than the entire file.
-
-_SCOPED_PATTERNS = [
-    r"\bchapter\s+\d+\b",
-    r"\bsection\s+[\w\d.-]+\b",
-    r"\b[\w-]+\s+section\b",
-    r"\bpage\s+\d+\b",
-    r"\bpages\s+\d+\s*(?:-|–|to)\s*\d+\b",
-    r"\btable\s+\d+\b",
-    r"\bfigure\s+\d+\b",
-    r"\bchart\s+\d+\b",
-    r"\bparagraph\s+\d+\b",
-    r"\bappendix\s+[a-z0-9]+\b",
-    r"\bpricing\s+section\b",
-    r"\bfindings\s+in\b",
-    r"\bin\s+the\s+(?:first|last|specific)\s+page\b",
-    r"\bon\s+page\s+\d+\b",
-]
-
-_SCOPED_REGEX = re.compile(
-    "|".join(_SCOPED_PATTERNS),
-    re.IGNORECASE,
-)
+# Maximum number of characters inspected per chunk.
+DEFAULT_MAX_CHUNK_CHARS = 12000
 
 
 # ============================================================
-# Global document summary patterns
-# ============================================================
-
-_GLOBAL_SUMMARY_PATTERNS = [
-    # Direct summary requests
-    r"\bsummarize\s+(?:this\s+|the\s+)?"
-    r"(?:(?:entire|whole|full|complete)\s+)?"
-    r"(?:document|file|pdf|docx|doc)\b",
-
-    r"\bsummarise\s+(?:this\s+|the\s+)?"
-    r"(?:(?:entire|whole|full|complete)\s+)?"
-    r"(?:document|file|pdf|docx|doc)\b",
-
-    # Overall summary
-    r"\b(?:full|complete|entire|whole|overall|detailed|comprehensive)"
-    r"\s+summary\b",
-
-    r"\bsummary\s+of\s+(?:this\s+|the\s+)?"
-    r"(?:(?:entire|whole|full|complete)\s+)?"
-    r"(?:document|file|pdf|docx|doc)\b",
-
-    # Overview requests
-    r"\b(?:give|provide|generate|create|prepare|make)"
-    r"\s+(?:me\s+)?(?:a\s+|the\s+)?"
-    r"(?:(?:full|complete|overall|detailed|comprehensive)\s+)?"
-    r"(?:summary|overview)\b",
-
-    r"\boverview\s+of\s+(?:this\s+|the\s+)?"
-    r"(?:(?:entire|whole|full|complete)\s+)?"
-    r"(?:document|file|pdf|docx|doc)\b",
-
-    # Common summary expressions
-    r"\btl;?dr\b",
-
-    r"\bsummarize\s+everything\b",
-    r"\bsummarise\s+everything\b",
-
-    r"\bmain\s+takeaways\s+of\s+(?:this\s+|the\s+)?document\b",
-
-    r"\bkey\s+takeaways\s+from\s+(?:this\s+|the\s+)?document\b",
-
-    r"\bhelp\s+me\s+understand\s+everything\s+in\s+"
-    r"(?:this\s+|the\s+)?(?:document|file|pdf)\b",
-
-    r"\bwhat\s+are\s+the\s+main\s+"
-    r"(?:rules|points|topics)\s+covered\s+here\b",
-
-    r"^(?:summary|overview|summarize|summarise|tl;?dr)$",
-]
-
-_GLOBAL_SUMMARY_REGEX = re.compile(
-    "|".join(_GLOBAL_SUMMARY_PATTERNS),
-    re.IGNORECASE,
-)
-
-
-# ============================================================
-# Result model
+# Result Model
 # ============================================================
 
 @dataclass
-class IntentRoutingResult:
+class ContextSufficiencyResult:
+    """
+    Structured result returned to the AI orchestrator.
 
-    intent: IntentType
+    context_sufficient:
+        True when the current retrieved context is sufficient
+        for grounded answer generation.
 
-    decision_source: str
+    recommended_action:
+        The next action the orchestrator should perform.
+
+    confidence:
+        Heuristic evaluation score between 0 and 1.
+        This is NOT a calibrated probability.
+
+    reason:
+        Human-readable explanation of the decision.
+
+    metrics:
+        Diagnostic measurements useful for logging and debugging.
+    """
+
+    context_sufficient: bool
+
+    recommended_action: RecommendedAction
 
     confidence: float
 
-    initial_chunks: list[dict[str, Any]] = field(
-        default_factory=list
-    )
+    reason: str
 
-    retrieval_performed: bool = False
-
-    retrieval_confidence: float | None = None
+    metrics: dict[str, Any] = field(default_factory=dict)
 
 
 # ============================================================
-# Query normalization
+# Configuration Helpers
 # ============================================================
 
-def _normalize_question(question: str) -> str:
-    """
-    Normalize a user question before classification.
-    """
-
-    if not question:
-        return ""
-
-    clean = question.strip()
-
-    clean = re.sub(r"\s+", " ", clean)
-
-    return clean
-
-
-# ============================================================
-# Deterministic intent detection
-# ============================================================
-
-def _detect_deterministic_intent(
-    question: str,
-) -> tuple[IntentType | None, float, str]:
-    """
-    Detect clear summary or scoped RAG requests.
-
-    Returns:
-        (intent, confidence, decision_source)
-
-    None means that the query is ambiguous and requires
-    Gemini classification.
-    """
-
-    if not question:
-        return "rag", 1.0, "empty_query"
-
-    # Scoped requests take priority.
-
-    if _SCOPED_REGEX.search(question):
-
-        return (
-            "rag",
-            0.95,
-            "scoped_query",
-        )
-
-    # Explicit document-wide summary requests.
-
-    if _GLOBAL_SUMMARY_REGEX.search(question):
-
-        return (
-            "document_summary",
-            0.95,
-            "phrase_match",
-        )
-
-    return None, 0.0, "ambiguous"
-
-
-# ============================================================
-# Gemini intent classification
-# ============================================================
-
-def _classify_intent_with_gemini(
-    question: str,
-) -> tuple[IntentType, float]:
-
-    """
-    Classify ambiguous user requests using Gemini.
-
-    Returns:
-        (intent, confidence)
-
-    Safely defaults to RAG if Gemini fails.
-    """
-
-    api_key = os.getenv("GEMINI_API_KEY")
-
-    if not api_key:
-
-        logger.warning(
-            "GEMINI_API_KEY missing. Defaulting to RAG."
-        )
-
-        return "rag", 0.50
-
-    model_name = os.getenv(
-        "GEMINI_MODEL",
-        DEFAULT_GEMINI_MODEL,
-    )
-
-    prompt = f"""
-You are an intent classification system for a document
-management platform.
-
-Classify the user's request into exactly one category.
-
-CATEGORY 1: document_summary
-
-Choose this when the user wants:
-- A complete summary of the active document.
-- An overall overview of the entire document.
-- Main takeaways from the complete document.
-- A comprehensive summary of the file.
-- A high-level explanation covering the document as a whole.
-
-CATEGORY 2: rag
-
-Choose this when the user wants:
-- A specific fact or answer.
-- An explanation of a particular topic.
-- Information from a specific section or page.
-- A definition, value, date, person, or policy detail.
-- Information about a table, chart, figure, or paragraph.
-- A targeted question that can be answered using relevant chunks.
-
-IMPORTANT:
-- Do not confuse semantic relevance with user intent.
-- If the request is about a specific topic, choose rag.
-- If the user explicitly requests an overall document summary,
-  choose document_summary.
-- When uncertain, choose rag.
-
-USER QUESTION:
-{question}
-
-Return ONLY valid JSON:
-
-{{
-    "intent": "rag",
-    "confidence": 0.95
-}}
-
-or
-
-{{
-    "intent": "document_summary",
-    "confidence": 0.95
-}}
-"""
-
-    client = None
-
-    try:
-
-        client = genai.Client(
-            api_key=api_key,
-            http_options=types.HttpOptions(
-                timeout=10000,
-                retry_options=types.HttpRetryOptions(
-                    attempts=1
-                ),
-            ),
-        )
-
-        response = client.models.generate_content(
-            model=model_name,
-            contents=prompt,
-            config=types.GenerateContentConfig(
-                temperature=0.0,
-                max_output_tokens=100,
-            ),
-        )
-
-        raw = (response.text or "").strip()
-
-        if not raw:
-
-            raise ValueError(
-                "Gemini returned an empty response."
-            )
-
-        # Remove Markdown code fences.
-
-        raw = re.sub(
-            r"^```(?:json)?\s*|\s*```$",
-            "",
-            raw,
-            flags=re.IGNORECASE,
-        ).strip()
-
-        parsed = json.loads(raw)
-
-        intent = parsed.get("intent")
-
-        confidence = float(
-            parsed.get("confidence", 0.50)
-        )
-
-        if intent not in (
-            "rag",
-            "document_summary",
-        ):
-
-            raise ValueError(
-                f"Invalid Gemini intent: {intent}"
-            )
-
-        if not 0.0 <= confidence <= 1.0:
-
-            raise ValueError(
-                "Gemini confidence is outside valid range."
-            )
-
-        # Low-confidence summary decisions are unsafe.
-        # Fall back to RAG instead.
-
-        if (
-            intent == "document_summary"
-            and confidence < GEMINI_CONFIDENCE_THRESHOLD
-        ):
-
-            logger.info(
-                "Gemini summary confidence too low: %.2f",
-                confidence,
-            )
-
-            return "rag", confidence
-
-        return intent, confidence
-
-    except Exception as exc:
-
-        logger.warning(
-            "Gemini intent classification failed: %s",
-            exc,
-        )
-
-        return "rag", 0.50
-
-    finally:
-
-        if client is not None:
-
-            try:
-                client.close()
-
-            except Exception:
-                logger.debug(
-                    "Unable to close Gemini client.",
-                    exc_info=True,
-                )
-
-
-# ============================================================
-# Retrieval confidence
-# ============================================================
-
-def _calculate_retrieval_confidence(
-    chunks: list[dict[str, Any]],
+def _get_float_env(
+    name: str,
+    default: float,
 ) -> float:
     """
-    Calculate retrieval confidence for diagnostic purposes.
-
-    This score DOES NOT determine intent.
-
-    It can be used by the RAG pipeline to decide whether
-    retrieved context is sufficiently relevant.
+    Read and validate a floating-point environment setting.
     """
 
-    if not chunks:
-        return 0.0
+    raw_value = os.getenv(name)
+
+    if raw_value is None:
+        return default
 
     try:
+        value = float(raw_value)
 
-        top_score = float(
-            chunks[0].get("similarity", 0.0)
-        )
+        if not 0.0 <= value <= 1.0:
+            raise ValueError
 
-        return round(
-            max(0.0, min(1.0, top_score)),
-            4,
-        )
+        return value
 
     except (TypeError, ValueError):
+        logger.warning(
+            "Invalid configuration %s=%r. Using default %.2f",
+            name,
+            raw_value,
+            default,
+        )
+        return default
 
+
+# ============================================================
+# Text Processing
+# ============================================================
+
+_STOPWORDS = {
+    "a", "an", "and", "are", "as", "at", "be", "been",
+    "being", "but", "by", "can", "could", "did", "do",
+    "does", "for", "from", "had", "has", "have", "he",
+    "her", "here", "hers", "him", "his", "how", "i",
+    "if", "in", "into", "is", "it", "its", "may",
+    "me", "might", "more", "most", "my", "no", "not",
+    "of", "on", "or", "our", "ours", "please", "shall",
+    "she", "should", "so", "some", "such", "than",
+    "that", "the", "their", "theirs", "them", "then",
+    "there", "these", "they", "this", "those", "through",
+    "to", "too", "under", "up", "us", "was", "we",
+    "were", "what", "when", "where", "which", "who",
+    "whom", "why", "will", "with", "would", "you",
+    "your", "yours", "tell", "explain", "describe",
+    "find", "give", "show", "provide",
+}
+
+
+def _tokenize(text: str) -> list[str]:
+    """
+    Extract normalized alphanumeric tokens.
+    """
+
+    if not text:
+        return []
+
+    return re.findall(
+        r"[a-z0-9]+",
+        text.lower(),
+    )
+
+
+def _get_query_terms(question: str) -> set[str]:
+    """
+    Extract meaningful query terms.
+
+    Stopwords are removed so that common grammatical words
+    do not artificially increase query coverage.
+    """
+
+    return {
+        token
+        for token in _tokenize(question)
+        if token not in _STOPWORDS and len(token) > 1
+    }
+
+
+def _get_chunk_text(chunk: dict[str, Any]) -> str:
+    """
+    Extract searchable text from a retrieved chunk.
+
+    Contextual text is preferred because it may contain
+    additional document and section context.
+    """
+
+    contextual_text = chunk.get("contextual_text")
+    original_text = chunk.get("text")
+
+    text = contextual_text or original_text or ""
+
+    return str(text)[:DEFAULT_MAX_CHUNK_CHARS]
+
+
+# ============================================================
+# Query Coverage Evaluation
+# ============================================================
+
+def _calculate_query_coverage(
+    question: str,
+    chunks: list[dict[str, Any]],
+    top_n: int = DEFAULT_EVALUATION_TOP_N,
+) -> float:
+    """
+    Calculate the proportion of meaningful query terms found
+    in the combined text of the highest-ranked chunks.
+
+    This is a lexical coverage heuristic, not a semantic score.
+
+    Example:
+        Query terms: reimbursement, limit, travel
+
+        Retrieved text contains:
+            reimbursement
+            limit
+
+        Coverage = 2 / 3 = 0.6667
+    """
+
+    query_terms = _get_query_terms(question)
+
+    if not query_terms or not chunks:
         return 0.0
 
+    selected_chunks = chunks[:max(1, top_n)]
 
-# ============================================================
-# Backward-compatible deterministic router
-# ============================================================
-
-def route_user_intent(
-    question: str,
-    document_id: str | None = None,
-) -> IntentType:
-
-    """
-    Lightweight deterministic router.
-
-    Preserved for backward compatibility.
-
-    No database or Gemini calls.
-    """
-
-    if not document_id or not str(document_id).strip():
-
-        return "rag"
-
-    clean_question = _normalize_question(question)
-
-    intent, _, _ = _detect_deterministic_intent(
-        clean_question
+    combined_text = " ".join(
+        _get_chunk_text(chunk)
+        for chunk in selected_chunks
     )
 
-    return intent or "rag"
-
-
-# ============================================================
-# Main intent router
-# ============================================================
-
-def route_intent_with_retrieval(
-    question: str,
-    document_id: str | None = None,
-    organization_id: str | None = None,
-    project_id: str | None = None,
-    top_k: int = DEFAULT_TOP_K,
-) -> IntentRoutingResult:
-
-    """
-    Main Stage 1 intent router.
-
-    Flow:
-
-        1. Validate document and query.
-        2. Perform deterministic classification.
-        3. If ambiguous, classify using Gemini.
-        4. If document_summary, skip retrieval.
-        5. If rag, retrieve relevant chunks.
-        6. Return intent and initial chunks.
-
-    Embedding retrieval never overrides intent classification.
-    """
-
-    # --------------------------------------------------------
-    # 1. Validate document
-    # --------------------------------------------------------
-
-    if not document_id or not str(document_id).strip():
-
-        return IntentRoutingResult(
-            intent="rag",
-            decision_source="no_document",
-            confidence=1.0,
-        )
-
-    clean_question = _normalize_question(question)
-
-    # --------------------------------------------------------
-    # 2. Validate query
-    # --------------------------------------------------------
-
-    if not clean_question:
-
-        return IntentRoutingResult(
-            intent="rag",
-            decision_source="empty_query",
-            confidence=1.0,
-        )
-
-    # --------------------------------------------------------
-    # 3. Deterministic classification
-    # --------------------------------------------------------
-
-    intent, confidence, source = (
-        _detect_deterministic_intent(
-            clean_question
-        )
+    retrieved_terms = set(
+        _tokenize(combined_text)
     )
 
-    if intent is not None:
-
-        # Summary requests do not require chunk retrieval.
-
-        if intent == "document_summary":
-
-            return IntentRoutingResult(
-                intent="document_summary",
-                decision_source=source,
-                confidence=confidence,
-                initial_chunks=[],
-                retrieval_performed=False,
-            )
-
-        # Scoped RAG requests proceed to retrieval.
-
-        if intent == "rag":
-
-            return _retrieve_rag_chunks(
-                question=clean_question,
-                document_id=document_id,
-                organization_id=organization_id,
-                project_id=project_id,
-                top_k=top_k,
-                decision_source=source,
-                intent_confidence=confidence,
-            )
-
-    # --------------------------------------------------------
-    # 4. Gemini fallback
-    # --------------------------------------------------------
-
-    fallback_intent, fallback_confidence = (
-        _classify_intent_with_gemini(
-            clean_question
-        )
+    matched_terms = query_terms.intersection(
+        retrieved_terms
     )
 
-    # --------------------------------------------------------
-    # 5. Route based on Gemini classification
-    # --------------------------------------------------------
-
-    if fallback_intent == "document_summary":
-
-        return IntentRoutingResult(
-            intent="document_summary",
-            decision_source="gemini_fallback",
-            confidence=round(
-                fallback_confidence,
-                4,
-            ),
-            initial_chunks=[],
-            retrieval_performed=False,
-        )
-
-    # --------------------------------------------------------
-    # 6. RAG retrieval
-    # --------------------------------------------------------
-
-    return _retrieve_rag_chunks(
-        question=clean_question,
-        document_id=document_id,
-        organization_id=organization_id,
-        project_id=project_id,
-        top_k=top_k,
-        decision_source="gemini_fallback",
-        intent_confidence=fallback_confidence,
+    return round(
+        len(matched_terms) / len(query_terms),
+        4,
     )
 
 
 # ============================================================
-# RAG retrieval helper
+# Score Extraction
 # ============================================================
 
-def _retrieve_rag_chunks(
-    question: str,
-    document_id: str,
-    organization_id: str | None,
-    project_id: str | None,
-    top_k: int,
-    decision_source: str,
-    intent_confidence: float,
-) -> IntentRoutingResult:
+def _safe_float(value: Any) -> float | None:
+    """
+    Safely convert a score to float.
+    """
 
-    """
-    Retrieve relevant document chunks after RAG intent
-    has been established.
-    """
+    if value is None:
+        return None
 
     try:
+        result = float(value)
 
-        chunks = search_similar_chunks(
-            query=question,
-            top_k=max(1, min(int(top_k), 20)),
-            document_id=document_id,
-            organization_id=organization_id,
-            project_id=project_id,
+        if result != result:
+            return None
+
+        if result in (float("inf"), float("-inf")):
+            return None
+
+        return result
+
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
+def _get_max_score(
+    chunks: list[dict[str, Any]],
+    field_name: str,
+) -> float | None:
+    """
+    Get the highest valid score for a particular score field.
+    """
+
+    scores = [
+        score
+        for chunk in chunks
+        if (
+            score := _safe_float(chunk.get(field_name))
+        ) is not None
+    ]
+
+    return max(scores) if scores else None
+
+
+def _get_best_vector_similarity(
+    chunks: list[dict[str, Any]],
+) -> float | None:
+    """
+    Extract a genuine dense-vector similarity score.
+
+    In hybrid search, similarity can be an RRF fallback for
+    sparse-only chunks in the current search implementation.
+
+    Therefore, only use similarity when:
+        - the chunk has a dense_rank (hybrid search), or
+        - the chunk has neither rrf_score nor text_rank
+          (pure vector search).
+
+    This prevents sparse RRF values from being mistaken
+    for cosine similarity.
+    """
+
+    scores = []
+
+    for chunk in chunks:
+
+        similarity = _safe_float(
+            chunk.get("similarity")
         )
 
-        chunks = chunks or []
+        if similarity is None:
+            continue
 
-        retrieval_confidence = (
-            _calculate_retrieval_confidence(
-                chunks
+        is_dense_hybrid_result = (
+            chunk.get("dense_rank") is not None
+        )
+
+        is_pure_vector_result = (
+            chunk.get("rrf_score") is None
+            and chunk.get("text_rank") is None
+        )
+
+        if is_dense_hybrid_result or is_pure_vector_result:
+            scores.append(similarity)
+
+    return max(scores) if scores else None
+
+
+def _detect_score_source(
+    chunks: list[dict[str, Any]],
+) -> str:
+    """
+    Identify which retrieval signals are available.
+    """
+
+    if any(
+        _safe_float(chunk.get("rerank_score")) is not None
+        for chunk in chunks
+    ):
+        return "cross_encoder"
+
+    if any(
+        chunk.get("rrf_score") is not None
+        for chunk in chunks
+    ):
+        return "hybrid_rrf"
+
+    if any(
+        chunk.get("text_rank") is not None
+        for chunk in chunks
+    ):
+        return "full_text"
+
+    if _get_best_vector_similarity(chunks) is not None:
+        return "vector"
+
+    return "none"
+
+
+# ============================================================
+# Result Construction
+# ============================================================
+
+def _build_result(
+    action: RecommendedAction,
+    confidence: float,
+    reason: str,
+    metrics: dict[str, Any],
+) -> ContextSufficiencyResult:
+    """
+    Construct a normalized evaluator result.
+    """
+
+    confidence = max(
+        0.0,
+        min(1.0, float(confidence)),
+    )
+
+    sufficient = action == "answer"
+
+    return ContextSufficiencyResult(
+        context_sufficient=sufficient,
+        recommended_action=action,
+        confidence=round(confidence, 4),
+        reason=reason,
+        metrics=metrics,
+    )
+
+
+# ============================================================
+# Main Evaluation Function
+# ============================================================
+
+def evaluate_context_sufficiency(
+    question: str,
+    chunks: list[dict[str, Any]],
+    can_expand: bool = True,
+) -> ContextSufficiencyResult:
+    """
+    Evaluate whether retrieved document context is sufficient.
+
+    Args:
+        question:
+            Original user question.
+
+        chunks:
+            Retrieved and optionally reranked document chunks.
+
+        can_expand:
+            True if the orchestrator is allowed to perform
+            one broader retrieval attempt.
+
+            False means broader retrieval has already been
+            attempted. The evaluator must not request it again.
+
+    Returns:
+        ContextSufficiencyResult
+
+    Decision strategy:
+
+        1. Empty or unusable context:
+            broader_retrieval if can_expand.
+            document_summary otherwise.
+
+        2. Strong cross-encoder relevance:
+            answer.
+
+        3. Strong dense-vector relevance:
+            answer.
+
+        4. Strong lexical coverage:
+            answer.
+
+        5. Weak evidence:
+            broader_retrieval if can_expand.
+            document_summary otherwise.
+
+    Note:
+        document_summary is an escalation recommendation.
+        The orchestrator is responsible for checking that
+        a document_id exists before invoking summarization.
+    """
+
+    # --------------------------------------------------------
+    # 1. Validate question
+    # --------------------------------------------------------
+
+    if not question or not question.strip():
+
+        return _build_result(
+            action="insufficient_evidence",
+            confidence=0.0,
+            reason="The question is empty.",
+            metrics={
+                "chunk_count": len(chunks or []),
+                "score_source": "none",
+                "query_coverage": 0.0,
+            },
+        )
+
+    # --------------------------------------------------------
+    # 2. Validate and normalize chunks
+    # --------------------------------------------------------
+
+    valid_chunks = [
+        chunk
+        for chunk in (chunks or [])
+        if (
+            isinstance(chunk, dict)
+            and _get_chunk_text(chunk).strip()
+        )
+    ]
+
+    if not valid_chunks:
+
+        action: RecommendedAction = (
+            "broader_retrieval"
+            if can_expand
+            else "document_summary"
+        )
+
+        return _build_result(
+            action=action,
+            confidence=0.0,
+            reason="No usable document chunks were retrieved.",
+            metrics={
+                "chunk_count": 0,
+                "score_source": "none",
+                "query_coverage": 0.0,
+                "can_expand": can_expand,
+            },
+        )
+
+    # --------------------------------------------------------
+    # 3. Read configuration
+    # --------------------------------------------------------
+
+    rerank_strong = _get_float_env(
+        "DOCU_CONTEXT_RERANK_STRONG_THRESHOLD",
+        DEFAULT_RERANK_STRONG_THRESHOLD,
+    )
+
+    rerank_weak = _get_float_env(
+        "DOCU_CONTEXT_RERANK_WEAK_THRESHOLD",
+        DEFAULT_RERANK_WEAK_THRESHOLD,
+    )
+
+    vector_strong = _get_float_env(
+        "DOCU_CONTEXT_VECTOR_STRONG_THRESHOLD",
+        DEFAULT_VECTOR_STRONG_THRESHOLD,
+    )
+
+    vector_weak = _get_float_env(
+        "DOCU_CONTEXT_VECTOR_WEAK_THRESHOLD",
+        DEFAULT_VECTOR_WEAK_THRESHOLD,
+    )
+
+    coverage_strong = _get_float_env(
+        "DOCU_CONTEXT_COVERAGE_STRONG_THRESHOLD",
+        DEFAULT_COVERAGE_STRONG_THRESHOLD,
+    )
+
+    coverage_weak = _get_float_env(
+        "DOCU_CONTEXT_COVERAGE_WEAK_THRESHOLD",
+        DEFAULT_COVERAGE_WEAK_THRESHOLD,
+    )
+
+    # --------------------------------------------------------
+    # 4. Calculate evidence metrics
+    # --------------------------------------------------------
+
+    score_source = _detect_score_source(valid_chunks)
+
+    query_coverage = _calculate_query_coverage(
+        question=question,
+        chunks=valid_chunks,
+    )
+
+    rerank_score = _get_max_score(
+        valid_chunks,
+        "rerank_score",
+    )
+
+    vector_similarity = _get_best_vector_similarity(
+        valid_chunks
+    )
+
+    metrics = {
+        "chunk_count": len(valid_chunks),
+        "score_source": score_source,
+        "query_coverage": query_coverage,
+        "rerank_score": rerank_score,
+        "vector_similarity": vector_similarity,
+        "can_expand": can_expand,
+    }
+
+    # --------------------------------------------------------
+    # 5. Cross-encoder evaluation
+    # --------------------------------------------------------
+
+    if rerank_score is not None:
+
+        if rerank_score >= rerank_strong:
+
+            return _build_result(
+                action="answer",
+                confidence=rerank_score,
+                reason=(
+                    "The cross-encoder identified sufficiently "
+                    "relevant retrieved context."
+                ),
+                metrics=metrics,
             )
+
+        if (
+            rerank_score >= rerank_weak
+            or query_coverage >= coverage_strong
+        ):
+
+            action = (
+                "broader_retrieval"
+                if can_expand
+                else "document_summary"
+            )
+
+            return _build_result(
+                action=action,
+                confidence=max(
+                    rerank_score,
+                    query_coverage,
+                ),
+                reason=(
+                    "Retrieved context has partial relevance, "
+                    "but the strongest cross-encoder score "
+                    "does not meet the sufficient-context threshold."
+                ),
+                metrics=metrics,
+            )
+
+        action = (
+            "broader_retrieval"
+            if can_expand
+            else "document_summary"
         )
 
-        return IntentRoutingResult(
-            intent="rag",
-            decision_source=decision_source,
-            confidence=round(
-                intent_confidence,
-                4,
+        return _build_result(
+            action=action,
+            confidence=rerank_score,
+            reason=(
+                "The cross-encoder found insufficiently relevant "
+                "context for a grounded answer."
             ),
-            initial_chunks=chunks,
-            retrieval_performed=True,
-            retrieval_confidence=retrieval_confidence,
+            metrics=metrics,
         )
 
-    except Exception:
+    # --------------------------------------------------------
+    # 6. Dense-vector evaluation
+    # --------------------------------------------------------
 
-        logger.exception(
-            "RAG retrieval failed for document_id=%s",
-            document_id,
-        )
+    if vector_similarity is not None:
 
-        # Do not change the classified intent merely because
-        # retrieval failed. The caller can handle empty context.
+        if vector_similarity >= vector_strong:
 
-        return IntentRoutingResult(
-            intent="rag",
-            decision_source=f"{decision_source}_retrieval_failed",
-            confidence=round(
-                intent_confidence,
-                4,
+            return _build_result(
+                action="answer",
+                confidence=vector_similarity,
+                reason=(
+                    "The strongest dense-vector result has "
+                    "sufficient semantic similarity."
+                ),
+                metrics=metrics,
+            )
+
+        if (
+            vector_similarity >= vector_weak
+            or query_coverage >= coverage_strong
+        ):
+
+            action = (
+                "broader_retrieval"
+                if can_expand
+                else "document_summary"
+            )
+
+            return _build_result(
+                action=action,
+                confidence=max(
+                    vector_similarity,
+                    query_coverage,
+                ),
+                reason=(
+                    "Retrieved context has partial semantic "
+                    "relevance but does not meet the strong "
+                    "vector-similarity threshold."
+                ),
+                metrics=metrics,
+            )
+
+    # --------------------------------------------------------
+    # 7. Hybrid or full-text evaluation
+    # --------------------------------------------------------
+
+    # RRF and PostgreSQL text_rank are ranking signals,
+    # not calibrated relevance probabilities.
+    #
+    # For these modes, query-term coverage is used as a
+    # supplementary lexical evidence signal.
+
+    if query_coverage >= coverage_strong:
+
+        return _build_result(
+            action="answer",
+            confidence=query_coverage,
+            reason=(
+                "The retrieved context contains a strong "
+                "coverage of the meaningful query terms."
             ),
-            initial_chunks=[],
-            retrieval_performed=True,
-            retrieval_confidence=0.0,
+            metrics=metrics,
         )
+
+    if query_coverage >= coverage_weak:
+
+        action = (
+            "broader_retrieval"
+            if can_expand
+            else "document_summary"
+        )
+
+        return _build_result(
+            action=action,
+            confidence=query_coverage,
+            reason=(
+                "The retrieved context contains partial query-term "
+                "coverage but may not contain enough evidence."
+            ),
+            metrics=metrics,
+        )
+
+    # --------------------------------------------------------
+    # 8. Insufficient evidence / escalation
+    # --------------------------------------------------------
+
+    if can_expand:
+
+        return _build_result(
+            action="broader_retrieval",
+            confidence=query_coverage,
+            reason=(
+                "The retrieved context does not provide enough "
+                "relevance evidence. One broader retrieval attempt "
+                "is recommended."
+            ),
+            metrics=metrics,
+        )
+
+    return _build_result(
+        action="document_summary",
+        confidence=query_coverage,
+        reason=(
+            "The broader retrieval attempt did not provide "
+            "sufficient evidence. Full-document summarization "
+            "is recommended as the next escalation."
+        ),
+        metrics=metrics,
+    )

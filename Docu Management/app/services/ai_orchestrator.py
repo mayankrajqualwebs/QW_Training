@@ -100,6 +100,8 @@ def orchestrate_ai_request(
         organization_id=organization_id,
         project_id=project_id,
         top_k=top_k,
+        search_mode=search_mode,
+        rerank=rerank,
     )
     logger.info(
         "intent_detected intent=%s source=%s confidence=%.2f",
@@ -139,6 +141,7 @@ def orchestrate_ai_request(
     # Stage 2: Retain Stage 1 Chunks & Evaluate Sufficiency
     # -------------------------------------------------------------------------
     chunks = routing.initial_chunks
+
     if not chunks and document_id is None:
         chunks = search_similar_chunks(
             query=question,
@@ -236,22 +239,41 @@ def orchestrate_ai_request(
             "rag_context": None,
         }
 
-    # Insufficient evidence
-    if eval_result.recommended_action == "insufficient_evidence" or not chunks:
-        logger.info("answer_generated intent=rag status=insufficient_evidence")
+    
+    # Insufficient evidence or summary escalation without a document
+    if (
+        eval_result.recommended_action == "insufficient_evidence"
+        or (
+            eval_result.recommended_action == "document_summary"
+            and not document_id
+        )
+        or not chunks
+    ):
+        logger.info(
+            "answer_generated intent=rag status=insufficient_evidence "
+            "reason=%s",
+            eval_result.reason,
+        )
+
         return {
             "response": AIAssistantAskResponse(
                 intent="rag",
                 model=None,
                 answer=(
-                    "I could not find enough information in the provided document "
-                    "to answer this question."
+                    "I could not find enough relevant information "
+                    "to answer this question reliably. Please select "
+                    "a specific document or ask a more focused question."
                 ),
                 sources=[],
-                metadata={"insufficient_evidence": True},
+                metadata={
+                    "insufficient_evidence": True,
+                    "reason": eval_result.reason,
+                    "evaluation": eval_result.metrics,
+                },
             ),
             "rag_context": None,
         }
+
 
     # Standard Grounded RAG Generation
     rag_ctx = build_rag_context(
