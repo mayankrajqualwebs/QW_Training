@@ -10,8 +10,8 @@ def _coerce_uuid(value: str | None) -> UUID | None:
         return None
     try:
         return UUID(s)
-    except ValueError as exc:
-        raise ValueError(f"Invalid UUID: {s}") from exc
+    except ValueError:
+        return uuid5(NAMESPACE_DNS, s)
 
 import psycopg
 from psycopg.rows import dict_row
