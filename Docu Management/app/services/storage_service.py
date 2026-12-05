@@ -56,6 +56,19 @@ class StorageService:
             ExpiresIn=expires_in,
         )
 
+    async def download_file_to_path(
+        self,
+        object_key: str,
+        destination_path: str,
+    ) -> None:
+        """Download an S3 object directly to a local file path."""
+        await asyncio.to_thread(
+            s3_client.download_file,
+            self.bucket,
+            object_key,
+            destination_path,
+        )
+
     # -------------------------------------------------------------------------
     # Upload File Content (Direct)
     # -------------------------------------------------------------------------

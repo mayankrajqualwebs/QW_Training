@@ -5,12 +5,12 @@ export const BASE_URL =
 
 export const api = axios.create({
     baseURL: BASE_URL,
-    timeout: 15000,
+    timeout: 50000,
 });
 
 export const authApi = axios.create({
     baseURL: BASE_URL,
-    timeout: 15000,
+    timeout: 50000,
 });
 
 let accessToken = localStorage.getItem("access_token");

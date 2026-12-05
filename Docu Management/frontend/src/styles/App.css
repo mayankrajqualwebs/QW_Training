@@ -3415,6 +3415,37 @@ td code {
   font-weight: 500;
 }
 
+/* User-side sidebar: 30% narrower area (252px -> 176px) without changing fonts */
+.app-shell-blue .sidebar {
+  width: 176px;
+  padding: 20px 10px 14px;
+}
+
+.app-shell-blue .main-area {
+  margin-left: 176px;
+}
+
+@media (max-width: 1150px) {
+  .app-shell-blue .sidebar {
+    width: 158px;
+  }
+
+  .app-shell-blue .main-area {
+    margin-left: 158px;
+  }
+}
+
+@media (max-width: 700px) {
+  .app-shell-blue .sidebar {
+    width: 100%;
+    padding: 14px;
+  }
+
+  .app-shell-blue .main-area {
+    margin-left: 0;
+  }
+}
+
 @media (max-width: 768px) {
 
   .admin-projects-header,
@@ -3646,6 +3677,37 @@ td code {
   font-size: 12px;
   color: #71858a;
   font-family: monospace;
+}
+
+/* User-side sidebar: 30% narrower area (252px -> 176px) without changing fonts */
+.app-shell-blue .sidebar {
+  width: 176px;
+  padding: 20px 10px 14px;
+}
+
+.app-shell-blue .main-area {
+  margin-left: 176px;
+}
+
+@media (max-width: 1150px) {
+  .app-shell-blue .sidebar {
+    width: 158px;
+  }
+
+  .app-shell-blue .main-area {
+    margin-left: 158px;
+  }
+}
+
+@media (max-width: 700px) {
+  .app-shell-blue .sidebar {
+    width: 100%;
+    padding: 14px;
+  }
+
+  .app-shell-blue .main-area {
+    margin-left: 0;
+  }
 }
 
 @media (max-width: 768px) {
@@ -5279,6 +5341,37 @@ td code {
   }
 }
 
+/* User-side sidebar: 30% narrower area (252px -> 176px) without changing fonts */
+.app-shell-blue .sidebar {
+  width: 176px;
+  padding: 20px 10px 14px;
+}
+
+.app-shell-blue .main-area {
+  margin-left: 176px;
+}
+
+@media (max-width: 1150px) {
+  .app-shell-blue .sidebar {
+    width: 158px;
+  }
+
+  .app-shell-blue .main-area {
+    margin-left: 158px;
+  }
+}
+
+@media (max-width: 700px) {
+  .app-shell-blue .sidebar {
+    width: 100%;
+    padding: 14px;
+  }
+
+  .app-shell-blue .main-area {
+    margin-left: 0;
+  }
+}
+
 @media (max-width: 768px) {
   .monitoring-page-header {
     align-items: flex-start;
@@ -5550,5 +5643,116 @@ td code {
 @media (max-width: 900px) {
   .user-activity-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+/* ============================================================
+   Responsive User-Side Files, Toolbars & Split-Screen Preview
+   ============================================================ */
+
+.filter-buttons,
+.action-buttons {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.filter-buttons {
+  margin-top: 8px;
+}
+
+.section-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.table-wrapper {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.document-preview-modal {
+  width: 100%;
+  max-width: min(95vw, 1400px);
+  height: min(88vh, 900px);
+  max-height: 90vh;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.document-preview-split {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: 16px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.document-preview-split > .document-preview-body {
+  height: 100%;
+  min-height: 300px;
+  overflow: auto;
+}
+
+.document-preview-ai-pane {
+  border-left: 1px solid var(--border-color, #e5e7eb);
+  padding-left: 16px;
+  height: 100%;
+  min-height: 300px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+/* User-side sidebar: 30% narrower area (252px -> 176px) without changing fonts */
+.app-shell-blue .sidebar {
+  width: 176px;
+  padding: 20px 10px 14px;
+}
+
+.app-shell-blue .main-area {
+  margin-left: 176px;
+}
+
+@media (max-width: 1150px) {
+  .app-shell-blue .sidebar {
+    width: 158px;
+  }
+
+  .app-shell-blue .main-area {
+    margin-left: 158px;
+  }
+}
+
+@media (max-width: 700px) {
+  .app-shell-blue .sidebar {
+    width: 100%;
+    padding: 14px;
+  }
+
+  .app-shell-blue .main-area {
+    margin-left: 0;
+  }
+}
+
+@media (max-width: 768px) {
+  .section-toolbar .search-input {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .document-preview-ai-pane {
+    border-left: none;
+    border-top: 1px solid var(--border-color, #e5e7eb);
+    padding-left: 0;
+    padding-top: 16px;
   }
 }

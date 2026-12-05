@@ -53,4 +53,19 @@ export const fileService = {
     delete(fileId) {
         return remove(`/files/${fileId}`);
     },
+
+    // Get AI preprocessing status & progress
+    getAiStatus(fileId) {
+        return get(`/files/${fileId}/ai-status`);
+    },
+
+    // Retry failed AI preprocessing
+    retryAiProcessing(fileId) {
+        return post(`/files/${fileId}/retry-processing`);
+    },
+
+    // Fetch or generate full-document summary
+    getSummary(fileId, forceRefresh = false) {
+        return get(`/files/${fileId}/summary?force_refresh=${forceRefresh}`);
+    },
 };

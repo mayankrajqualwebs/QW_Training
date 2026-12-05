@@ -123,6 +123,10 @@ class EnrichedChunk:
     document_name: str
     document_type: str
 
+    organization_id: str | None = None
+    project_id: str | None = None
+    contextual_text: str | None = None
+
     section_path: list[str] = field(default_factory=list)
     source_block_indices: list[int] = field(default_factory=list)
     page_numbers: list[int] = field(default_factory=list)
@@ -136,6 +140,9 @@ class EnrichedDocument:
     document_id: str
     document_name: str
     document_type: str
+
+    organization_id: str | None = None
+    project_id: str | None = None
 
     chunks: list[EnrichedChunk] = field(default_factory=list)
     metadata: dict[str, Any] = field(default_factory=dict)
@@ -153,6 +160,10 @@ class EmbeddedChunk:
     document_name: str
     document_type: str
 
+    organization_id: str | None = None
+    project_id: str | None = None
+    contextual_text: str | None = None
+
     section_path: list[str] = field(default_factory=list)
     source_block_indices: list[int] = field(default_factory=list)
     page_numbers: list[int] = field(default_factory=list)
@@ -169,6 +180,9 @@ class EmbeddedDocument:
     document_id: str
     document_name: str
     document_type: str
+
+    organization_id: str | None = None
+    project_id: str | None = None
 
     chunks: list[EmbeddedChunk] = field(default_factory=list)
     metadata: dict[str, Any] = field(default_factory=dict)

@@ -30,6 +30,7 @@ from app.api.routers import (
     projects_router,
     usage_router,
     files_router,
+    pipeline_debug_router,
     user_api_keys_router,
 )
 from app.core.config import settings
@@ -203,3 +204,6 @@ app.include_router(api_test_router)
 app.include_router(files_router)
 app.include_router(admin_router)
 app.include_router(user_api_keys_router)
+app.include_router(pipeline_debug_router)
+from app.api.routers.ai import router as ai_router
+app.include_router(ai_router)

@@ -241,6 +241,34 @@ def extract_pdf(
                     )
                 )
 
+            # Extract structured tables from PDF page if present.
+            try:
+                table_finder = page.find_tables()
+                for t_idx, pdf_table in enumerate(getattr(table_finder, "tables", [])):
+                    extracted_rows = pdf_table.extract()
+                    if not extracted_rows:
+                        continue
+                    md_rows = []
+                    for r in extracted_rows:
+                        cells = [(c or "").replace("\n", " ").strip() for c in r]
+                        md_rows.append("| " + " | ".join(cells) + " |")
+                    if len(md_rows) >= 2:
+                        col_count = len(extracted_rows[0])
+                        md_rows.insert(1, "| " + " | ".join(["---"] * col_count) + " |")
+                    md_table_text = "\n".join(md_rows).strip()
+                    if md_table_text:
+                        document.blocks.append(
+                            ExtractionBlock(
+                                block_type="table",
+                                text=md_table_text,
+                                block_index=len(document.blocks),
+                                page_number=page_number,
+                                table_index=t_idx,
+                            )
+                        )
+            except Exception:
+                pass
+
     # Generate extraction quality report.
     quality_report = (
         generate_extraction_quality_report(
@@ -365,17 +393,17 @@ def extract_docx(
 
             for row in block.rows:
                 cells = [
-                    cell.text.strip()
+                    cell.text.replace("\n", " ").strip()
                     for cell in row.cells
                 ]
+                rows.append("| " + " | ".join(cells) + " |")
 
-                rows.append(
-                    " | ".join(cells)
-                )
+            if len(rows) >= 2:
+                col_count = len(block.rows[0].cells)
+                separator = "| " + " | ".join(["---"] * col_count) + " |"
+                rows.insert(1, separator)
 
-            table_text = "\n".join(
-                rows
-            ).strip()
+            table_text = "\n".join(rows).strip()
 
             if not table_text:
                 continue

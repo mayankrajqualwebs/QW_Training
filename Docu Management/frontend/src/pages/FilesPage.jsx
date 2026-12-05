@@ -6,6 +6,7 @@ import { fileService } from "../services";
 import { errorMessage } from "../utils/error";
 import { EmptyMessage } from "../components/EmptyMessage";
 import { FileUpload } from "../features/files/components/FileUpload";
+import { AIAssistantPanel } from "../components/AIAssistantModal";
 
 
 export function FilesPage() {
@@ -154,6 +155,90 @@ export function FilesPage() {
         }
     };
 
+    if (preview) {
+        return (
+            <div
+                style={{
+                    position: "fixed",
+                    inset: 0,
+                    zIndex: 100,
+                    background: "#ffffff",
+                    display: "flex",
+                    flexDirection: "column",
+                    padding: "16px",
+                    boxSizing: "border-box",
+                    overflow: "hidden",
+                }}
+            >
+                <div className="document-preview-header" style={{ marginBottom: "12px" }}>
+                    <div>
+                        <h3>{preview.file.name}</h3>
+                        <p className="text-muted">
+                            Document Preview &amp; AI Assistant
+                        </p>
+                    </div>
+
+                    <button
+                        className="secondary-button compact"
+                        onClick={() => setPreview(null)}
+                    >
+                        Back to Documents
+                    </button>
+                </div>
+
+                <div className="document-preview-split">
+                    <div className="document-preview-body">
+                        {preview.loading ? (
+                            <p>Preparing document preview...</p>
+                        ) : preview.error ? (
+                            <div className="alert alert-error">
+                                {preview.error}
+                            </div>
+                        ) : preview.url ? (
+                            preview.file.contentType === "application/pdf" ? (
+                                <iframe
+                                    src={preview.url}
+                                    title={preview.file.name}
+                                    className="document-preview-frame"
+                                />
+                            ) : preview.file.contentType?.startsWith("image/") ? (
+                                <img
+                                    src={preview.url}
+                                    alt={preview.file.name}
+                                    className="document-preview-image"
+                                />
+                            ) : (
+                                <div className="document-preview-unsupported">
+                                    <FileText size={36} />
+                                    <h4>Preview not available</h4>
+                                    <p>
+                                        This file type cannot be previewed directly
+                                        in the application.
+                                    </p>
+                                    <button
+                                        className="primary-button"
+                                        onClick={() => downloadFile(preview.file)}
+                                    >
+                                        <Download size={14} />
+                                        Download File
+                                    </button>
+                                </div>
+                            )
+                        ) : null}
+                    </div>
+
+                    <div className="document-preview-ai-pane">
+                        <AIAssistantPanel
+                            projectId={projectId}
+                            documentId={preview.file.id}
+                            documentName={preview.file.name}
+                        />
+                    </div>
+                </div>
+            </div>
+        );
+    }
+
     return (
         <section className="panel">
             <div className="panel-heading">
@@ -163,13 +248,6 @@ export function FilesPage() {
                         onUploadComplete={loadFiles}
                     />
                 )}
-                <div>
-                    <h2>File Management</h2>
-                    <p>
-                        Manage documents in{" "}
-                        {selectedProject?.name ?? "your selected project"}.
-                    </p>
-                </div>
 
                 <button
                     className="secondary-button compact"
@@ -206,71 +284,6 @@ export function FilesPage() {
                     ))}
                 </div>
             </div>
-
-            {preview && (
-                <div className="modal-overlay">
-                    <div className="modal document-preview-modal">
-                        <div className="document-preview-header">
-                            <div>
-                                <h3>{preview.file.name}</h3>
-                                <p className="text-muted">
-                                    Document Preview
-                                </p>
-                            </div>
-
-                            <button
-                                className="secondary-button compact"
-                                onClick={() => setPreview(null)}
-                            >
-                                Close
-                            </button>
-                        </div>
-
-                        <div className="document-preview-body">
-                            {preview.loading ? (
-                                <p>Preparing document preview...</p>
-                            ) : preview.error ? (
-                                <div className="alert alert-error">
-                                    {preview.error}
-                                </div>
-                            ) : preview.url ? (
-                                preview.file.contentType === "application/pdf" ? (
-                                    <iframe
-                                        src={preview.url}
-                                        title={preview.file.name}
-                                        className="document-preview-frame"
-                                    />
-                                ) : preview.file.contentType?.startsWith("image/") ? (
-                                    <img
-                                        src={preview.url}
-                                        alt={preview.file.name}
-                                        className="document-preview-image"
-                                    />
-                                ) : (
-                                    <div className="document-preview-unsupported">
-                                        <FileText size={36} />
-
-                                        <h4>Preview not available</h4>
-
-                                        <p>
-                                            This file type cannot be previewed directly
-                                            in the application.
-                                        </p>
-
-                                        <button
-                                            className="primary-button"
-                                            onClick={() => downloadFile(preview.file)}
-                                        >
-                                            <Download size={14} />
-                                            Download File
-                                        </button>
-                                    </div>
-                                )
-                            ) : null}
-                        </div>
-                    </div>
-                </div>
-            )}
 
             {renamingFile && (
                 <div className="modal-overlay">
