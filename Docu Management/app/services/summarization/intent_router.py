@@ -1,9 +1,16 @@
+
 """
 Intent Router
 =============
-Stage 1 decision service: classifies a user's request into "rag" or
-"document_summary" using deterministic phrase matching, existing embedding
-retrieval confidence, and a lightweight Gemini fallback for uncertain cases.
+Stage 1 decision service.
+
+Responsibilities:
+- Identify whole-document summary requests.
+- Keep topic-specific and location-specific questions on RAG.
+- Use Gemini only when deterministic classification is inconclusive.
+- Retrieve initial chunks for RAG requests.
+
+Retrieval relevance is evaluated separately by Stage 2.
 """
 
 from dataclasses import dataclass, field
@@ -22,39 +29,152 @@ logger = logging.getLogger(__name__)
 
 IntentType = Literal["rag", "document_summary"]
 
-# Specific scope indicators that must keep the request on the RAG pipeline
-_SCOPED_EXCLUSION_PATTERNS = [
+
+# ---------------------------------------------------------------------
+# 1. Deterministic scope patterns
+# ---------------------------------------------------------------------
+
+# These indicate that the user wants information from a specific
+# location in the document. They take precedence over general wording.
+_LOCATION_SCOPE_PATTERNS = [
     r"\bchapter\s+\d+\b",
     r"\bsection\s+[\w\d.]+\b",
-    r"\b[\w-]+\s+section\b",
     r"\bpage\s+\d+\b",
-    r"\bpages\s+\d+\s*[-–to]+\s*\d+\b",
-    r"\btable\b",
-    r"\bfigure\b",
-    r"\bchart\b",
-    r"\bparagraph\b",
-    r"\bappendix\b",
-    r"\bpricing\b",
-    r"\bfindings\s+in\b",
+    r"\bpages\s+\d+\s*(?:-|–|to)\s*\d+\b",
+    r"\btable\s+\d+\b",
+    r"\bfigure\s+\d+\b",
+    r"\bchart\s+\d+\b",
+    r"\bparagraph\s+\d+\b",
+    r"\bappendix\s+[a-z0-9]+\b",
+    r"\bin\s+the\s+(?:table|figure|chart|paragraph)\b",
+    r"\baccording\s+to\s+the\s+(?:table|figure|chart)\b",
 ]
 
-# Global document-level summary phrases
-_GLOBAL_SUMMARY_PATTERNS = [
-    r"\bsummariz(?:e|ing)\s+(?:this|the)\s+(?:entire\s+|whole\s+|full\s+)?(?:document|file|pdf|docx|doc)\b",
-    r"\b(?:full|complete|entire|whole|overall|detailed)\s+summary\b",
-    r"\bsummary\s+of\s+(?:this|the)\s+(?:entire\s+|whole\s+|full\s+)?(?:document|file|pdf|docx|doc)\b",
-    r"\boverview\s+of\s+(?:this|the)\s+(?:entire\s+|whole\s+|full\s+)?(?:document|file|pdf|docx|doc)\b",
-    r"^(?:summary|overview)$",
-    r"\bprovide\s+(?:a|the|an)?\s*(?:detailed\s+)?(?:summary|overview)\b",
-    r"\btl;?dr\b",
-    r"\bgive\s+me\s+(?:a|the)\s+(?:summary|overview)\b",
-    r"\bhelp\s+me\s+understand\s+everything\s+in\s+(?:this|the)\s+(?:document|file|pdf)\b",
-    r"\bwhat\s+are\s+the\s+main\s+(?:rules|points|topics)\s+covered\s+here\b",
+_LOCATION_SCOPE_REGEX = re.compile(
+    "|".join(_LOCATION_SCOPE_PATTERNS),
+    re.IGNORECASE,
+)
+
+
+# These indicate that the user wants a particular topic, rather than
+# a summary of the entire document.
+_TOPIC_SCOPE_PATTERNS = [
+    # Explicit topic-specific summary/overview/explanation requests
+    # (negative lookahead excludes full-document/file/policy/pdf targets)
+    r"\b(?:provide|give\s+me)\s+(?:a|an|the)?\s*(?:detailed\s+)?(?:summary|overview)\s+(?:of|for|on|about)\s+(?!(?:this|the)\s+(?:entire\s+|whole\s+|full\s+)?(?:document|file|policy|pdf|docx|doc)\b)(?:the\s+)?[a-z0-9]",
+    r"\bsummary\s+(?:of|for|on|about)\s+(?!(?:this|the)\s+(?:entire\s+|whole\s+|full\s+)?(?:document|file|policy|pdf|docx|doc)\b)(?:the\s+)?[a-z0-9]",
+    r"\boverview\s+(?:of|for|on|about)\s+(?!(?:this|the)\s+(?:entire\s+|whole\s+|full\s+)?(?:document|file|policy|pdf|docx|doc)\b)(?:the\s+)?[a-z0-9]",
+    r"\bsummariz(?:e|ing)\s+(?!(?:this|the)\s+(?:entire\s+|whole\s+|full\s+)?(?:document|file|policy|pdf|docx|doc)\b)(?:the\s+)?[a-z0-9]",
+    r"\bexplain\s+(?!(?:this|the)\s+(?:entire\s+|whole\s+|full\s+)?(?:document|file|policy|pdf|docx|doc)\b|everything\s+in\b)(?:the\s+)?[a-z0-9]",
+
+    # Common topic-focused phrases
+    r"\bfinancial\s+limits?\b",
+    r"\breimbursement\s+limits?\b",
+    r"\bmajor\s+responsibilities\b",
+    r"\bresponsibilities\s+mentioned\b",
+    r"\beverything\s+about\s+\w+",
+    r"\bdetails?\s+about\s+\w+",
+    r"\binformation\s+about\s+\w+",
+    r"\brules?\s+about\s+\w+",
+    r"\brequirements?\s+for\s+\w+",
+    r"\babout\s+accommodation\b",
+    r"\bbefore\s+travelling\b",
+    r"\bbefore\s+traveling\b",
 ]
 
-_SCOPED_REGEX = re.compile("|".join(_SCOPED_EXCLUSION_PATTERNS), re.IGNORECASE)
-_GLOBAL_SUMMARY_REGEX = re.compile("|".join(_GLOBAL_SUMMARY_PATTERNS), re.IGNORECASE)
+_TOPIC_SCOPE_REGEX = re.compile(
+    "|".join(_TOPIC_SCOPE_PATTERNS),
+    re.IGNORECASE,
+)
 
+
+# ---------------------------------------------------------------------
+# 2. Whole-document summary patterns
+# ---------------------------------------------------------------------
+
+# Explicit requests to summarize the whole document.
+_EXPLICIT_GLOBAL_SUMMARY_PATTERNS = [
+    r"\bsummariz(?:e|ing)\s+(?:this|the)\s+"
+    r"(?:entire\s+|whole\s+|full\s+)?"
+    r"(?:document|file|policy|pdf|docx|doc)\b",
+
+    r"\b(?:full|complete|entire|whole)\s+"
+    r"(?:document|file|policy)\s+summary\b",
+
+    r"\bsummary\s+of\s+(?:this|the)\s+"
+    r"(?:entire\s+|whole\s+|full\s+)?"
+    r"(?:document|file|policy|pdf|docx|doc)\b",
+
+    r"\boverview\s+of\s+(?:this|the)\s+"
+    r"(?:entire\s+|whole\s+|full\s+)?"
+    r"(?:document|file|policy)\b",
+
+    r"\bexplain\s+the\s+entire\s+(?:document|file|policy)\b",
+    r"\bexplain\s+the\s+whole\s+(?:document|file|policy)\b",
+    r"\bexplain\s+everything\s+in\s+(?:this|the)\s+(?:document|file|policy)\b",
+]
+
+# Natural-language requests that imply an overall understanding.
+# These are intentionally more specific than simply matching words
+# such as "important", "main", or "points".
+_NATURAL_GLOBAL_SUMMARY_PATTERNS = [
+    r"\bwhat\s+is\s+(?:this|the)\s+(?:document|file|policy)\s+about\b",
+
+    r"\bwhat\s+information\s+does\s+"
+    r"(?:this|the)\s+(?:document|file)\s+contain\b",
+
+    r"\bwhat\s+are\s+the\s+main\s+things\s+"
+    r"i\s+should\s+know\s+from\s+(?:this|the)\s+(?:file|document)\b",
+
+    r"\bmain\s+points\s+covered\s+here\b",
+    r"\bimportant\s+points\s+covered\s+here\b",
+    r"\bmain\s+rules\s+covered\s+here\b",
+
+    r"\bgive\s+me\s+a\s+general\s+understanding\b",
+    r"\bhelp\s+me\s+understand\s+everything\b",
+    r"\bhelp\s+me\s+understand\s+the\s+contents\b",
+
+    r"\bwalk\s+me\s+through\s+the\s+important\s+points\s+covered\s+here\b",
+
+    r"\bi\s+don'?t\s+have\s+time\s+to\s+read\s+"
+    r"(?:this|the)\s+(?:entire\s+)?(?:file|document)\b",
+
+    r"\bwhat\s+does\s+(?:this|the)\s+(?:document|file|policy)\s+"
+    r"explain\s+overall\b",
+
+    r"\bthe\s+bigger\s+picture\b",
+    r"\bquick\s+idea\s+of\s+everything\s+covered\b",
+
+    r"\bwhat\s+should\s+i\s+take\s+away\s+"
+    r"after\s+reading\s+(?:this|the)\s+(?:document|file)\b",
+
+    r"\bexplain\s+(?:this|the)\s+(?:document|file|policy)\s+"
+    r"to\s+me\s+in\s+simple\s+language\b",
+
+    r"\bwhat\s+are\s+the\s+main\s+things\s+covered\s+in\s+"
+    r"(?:this|the)\s+(?:document|file|policy)\b",
+
+    r"\bwhat\s+are\s+the\s+main\s+rules\s+of\s+"
+    r"(?:this|the)\s+(?:document|file|policy)\b",
+
+    r"\bwhat\s+should\s+i\s+know\s+about\s+"
+    r"(?:this|the)\s+(?:document|file|policy)\b",
+]
+
+_EXPLICIT_GLOBAL_REGEX = re.compile(
+    "|".join(_EXPLICIT_GLOBAL_SUMMARY_PATTERNS),
+    re.IGNORECASE,
+)
+
+_NATURAL_GLOBAL_REGEX = re.compile(
+    "|".join(_NATURAL_GLOBAL_SUMMARY_PATTERNS),
+    re.IGNORECASE,
+)
+
+
+# ---------------------------------------------------------------------
+# 3. Result model
+# ---------------------------------------------------------------------
 
 @dataclass
 class IntentRoutingResult:
@@ -64,77 +184,196 @@ class IntentRoutingResult:
     initial_chunks: list[dict[str, Any]] = field(default_factory=list)
 
 
+# ---------------------------------------------------------------------
+# 4. Deterministic classification
+# ---------------------------------------------------------------------
+
+def _classify_intent_deterministically(
+    question: str,
+) -> tuple[IntentType | None, str, float]:
+    """
+    Returns:
+        (intent, decision_source, confidence)
+
+    intent=None means deterministic rules could not confidently
+    classify the request.
+    """
+
+    clean_q = (question or "").strip()
+
+    if not clean_q:
+        return "rag", "empty_query", 1.0
+
+    # Specific page, chapter, section, table, etc. takes precedence.
+    if _LOCATION_SCOPE_REGEX.search(clean_q):
+        return "rag", "location_scope", 0.98
+
+    # A focused topic should remain RAG, even if the question uses
+    # broad wording such as "everything" or "important".
+    if _TOPIC_SCOPE_REGEX.search(clean_q):
+        return "rag", "topic_scope", 0.95
+
+    # Explicit full-document requests.
+    if _EXPLICIT_GLOBAL_REGEX.search(clean_q):
+        return "document_summary", "explicit_global_summary", 0.98
+
+    # Natural-language whole-document requests.
+    if _NATURAL_GLOBAL_REGEX.search(clean_q):
+        return "document_summary", "natural_global_summary", 0.95
+
+    # Bare "Summary" / "Overview" / "Provide overview" / "Give me a summary"
+    if re.match(
+        r"^(?:summary|overview|(?:give\s+me|provide)\s+(?:a|an|the)?\s*(?:detailed\s+)?(?:summary|overview))\.?$",
+        clean_q,
+        re.IGNORECASE,
+    ):
+        return "document_summary", "explicit_global_summary", 0.95
+
+    return None, "uncertain", 0.0
+
+
 def route_user_intent(
     question: str,
     document_id: str | None = None,
 ) -> IntentType:
     """
-    Lightweight deterministic phrase-matching router (no DB or LLM calls).
-    Preserved for fast checks and backward compatibility.
+    Lightweight deterministic classifier.
+
+    Kept for backward compatibility with existing orchestrator code.
+    No database or LLM calls are performed.
     """
+
     if not document_id or not str(document_id).strip():
         return "rag"
 
-    if not question or not question.strip():
-        return "rag"
+    intent, _, _ = _classify_intent_deterministically(question)
 
-    clean_q = question.strip()
-
-    if _SCOPED_REGEX.search(clean_q):
-        return "rag"
-
-    if _GLOBAL_SUMMARY_REGEX.search(clean_q):
-        return "document_summary"
-
-    return "rag"
+    # Unknown requests should default to RAG.
+    return intent or "rag"
 
 
-def _classify_intent_with_gemini(question: str) -> tuple[IntentType, float]:
+# ---------------------------------------------------------------------
+# 5. Gemini fallback
+# ---------------------------------------------------------------------
+
+def _classify_intent_with_gemini(
+    question: str,
+) -> tuple[IntentType, float]:
     """
-    Lightweight Gemini fallback classifier for uncertain queries.
-    Returns (intent, confidence), defaulting safely to ("rag", 0.5) on error.
+    Classifies uncertain requests.
+
+    Gemini must only select document_summary when the user clearly
+    requests an overall understanding of the entire document.
+
+    Topic-specific requests must remain RAG.
     """
+
     api_key = os.getenv("GEMINI_API_KEY")
     model_name = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+
     if not api_key:
         return "rag", 0.5
 
-    prompt = (
-        "Classify the user's question about a document into one of two intents:\n"
-        '- "document_summary": asks for an overall summary, full overview, or main takeaways of the entire document.\n'
-        '- "rag": asks a specific question, fact, definition, or about a specific section/topic.\n\n'
-        f"Question: {question}\n\n"
-        'Respond ONLY with valid JSON: {"intent": "rag" or "document_summary", "confidence": 0.0 to 1.0}'
-    )
+    prompt = f"""
+You are an intent classifier for a document question-answering system.
 
-    client = genai.Client(
-        api_key=api_key,
-        http_options=types.HttpOptions(
-            timeout=10000,
-            retry_options=types.HttpRetryOptions(attempts=1),
-        ),
-    )
+Classify the user's request into exactly one intent:
+
+1. document_summary
+   The user wants an overall understanding, overview, or summary
+   of the ENTIRE document.
+
+2. rag
+   The user wants information about a particular topic, rule, fact,
+   amount, person, department, process, requirement, or document location.
+
+IMPORTANT CLASSIFICATION RULES:
+
+- A request about one topic is RAG, even if it uses words like
+  "everything", "important", "main", or "major".
+- "What are the most important financial limits?" is RAG.
+- "Explain everything about accommodation." is RAG.
+- "What are the major responsibilities?" is RAG.
+- "Give me the important points about page 4." is RAG.
+- "What should employees remember before travelling?" is RAG.
+- "Explain the entire policy, including its tables." is document_summary.
+- Mentioning tables does NOT automatically mean the user wants
+  a table-specific answer.
+- "What information does this file contain?" is document_summary.
+- "What is this document about?" is document_summary.
+- When uncertain, prefer RAG. Do not assume a summary is requested.
+
+Question:
+{question}
+
+Return ONLY valid JSON:
+{{
+    "intent": "rag",
+    "confidence": 0.0
+}}
+"""
+
+    client = None
+
     try:
-        resp = client.models.generate_content(
+        client = genai.Client(
+            api_key=api_key,
+            http_options=types.HttpOptions(
+                timeout=10000,
+                retry_options=types.HttpRetryOptions(attempts=1),
+            ),
+        )
+
+        response = client.models.generate_content(
             model=model_name,
             contents=prompt,
-            config=types.GenerateContentConfig(temperature=0.0, max_output_tokens=60),
+            config=types.GenerateContentConfig(
+                temperature=0.0,
+                max_output_tokens=80,
+            ),
         )
-        raw = (resp.text or "").strip()
-        # Strip markdown code fences if present
-        raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw, flags=re.IGNORECASE).strip()
+
+        raw = (response.text or "").strip()
+
+        raw = re.sub(
+            r"^```(?:json)?\s*|\s*```$",
+            "",
+            raw,
+            flags=re.IGNORECASE,
+        ).strip()
+
         parsed = json.loads(raw)
-        intent_val = parsed.get("intent")
-        conf_val = float(parsed.get("confidence", 0.7))
-        if intent_val in ("rag", "document_summary"):
-            return intent_val, max(0.0, min(1.0, conf_val))
+
+        intent_value = parsed.get("intent")
+        confidence = float(parsed.get("confidence", 0.0))
+
+        if intent_value not in ("rag", "document_summary"):
+            return "rag", 0.5
+
+        confidence = max(0.0, min(1.0, confidence))
+
+        # Require high confidence before selecting the summary pipeline.
+        # A low-confidence summary classification falls back to RAG.
+        if intent_value == "document_summary" and confidence < 0.80:
+            return "rag", confidence
+
+        return intent_value, confidence
+
     except Exception as exc:
-        logger.warning("Gemini intent fallback failed, defaulting to rag: %s", exc)
+        logger.warning(
+            "Gemini intent classification failed; defaulting to RAG: %s",
+            exc,
+        )
+        return "rag", 0.5
+
     finally:
-        client.close()
+        if client is not None:
+            client.close()
 
-    return "rag", 0.5
 
+# ---------------------------------------------------------------------
+# 6. Stage 1: Intent + initial retrieval
+# ---------------------------------------------------------------------
 
 def route_intent_with_retrieval(
     question: str,
@@ -146,12 +385,17 @@ def route_intent_with_retrieval(
     rerank: bool = True,
 ) -> IntentRoutingResult:
     """
-    Stage 1 Intent Router:
-    1. Fast phrase check for unambiguous global summary requests.
-    2. Vector + hybrid search using existing search_similar_chunks() (retaining chunks).
-    3. Retrieval confidence evaluation.
-    4. Lightweight Gemini fallback only when intent remains uncertain.
+    Stage 1:
+
+    1. Check deterministic intent rules.
+    2. Use Gemini only if deterministic classification is uncertain.
+    3. Return immediately for whole-document summary requests.
+    4. Retrieve initial chunks for RAG requests.
+
+    Retrieval relevance is NOT used to determine user intent.
+    Stage 2 handles context sufficiency and retrieval escalation.
     """
+
     if not document_id or not str(document_id).strip():
         return IntentRoutingResult(
             intent="rag",
@@ -161,6 +405,7 @@ def route_intent_with_retrieval(
         )
 
     clean_q = (question or "").strip()
+
     if not clean_q:
         return IntentRoutingResult(
             intent="rag",
@@ -169,43 +414,46 @@ def route_intent_with_retrieval(
             initial_chunks=[],
         )
 
-    # 1. Fast deterministic phrase match
-    if not _SCOPED_REGEX.search(clean_q) and _GLOBAL_SUMMARY_REGEX.search(clean_q):
+    # Step 1: Deterministic classification
+    intent, decision_source, confidence = (
+        _classify_intent_deterministically(clean_q)
+    )
+
+    # Step 2: Gemini fallback only when necessary
+    if intent is None:
+        intent, confidence = _classify_intent_with_gemini(clean_q)
+        decision_source = "gemini_fallback"
+
+    logger.info(
+        "Intent classified: intent=%s source=%s confidence=%.3f",
+        intent,
+        decision_source,
+        confidence,
+    )
+
+    # Step 3: Whole-document summary does not need initial RAG retrieval.
+    if intent == "document_summary":
         return IntentRoutingResult(
             intent="document_summary",
-            decision_source="phrase_match",
-            confidence=0.95,
+            decision_source=decision_source,
+            confidence=confidence,
             initial_chunks=[],
         )
 
-    # 2. Reuse existing embedding + hybrid search + reranking
+    # Step 4: Retrieve initial chunks for RAG.
     chunks = search_similar_chunks(
         query=clean_q,
         top_k=top_k,
         document_id=document_id,
         organization_id=organization_id,
         project_id=project_id,
+        search_mode=search_mode,
+        rerank=rerank,
     )
 
-    # 3. Evaluate retrieval confidence
-    if chunks:
-        top_score = float(chunks[0].get("rerank_score") or 0.0)
-        second_score = float(chunks[1].get("similarity", 0.0)) if len(chunks) > 1 else 0.0
-        score_gap = top_score - second_score
-
-        if top_score >= 0.45 or score_gap >= 0.15:
-            return IntentRoutingResult(
-                intent="rag",
-                decision_source="embedding_retrieval",
-                confidence=round(min(0.99, max(0.75, top_score)), 4),
-                initial_chunks=chunks,
-            )
-
-    # 4. Uncertain case -> lightweight Gemini intent classifier
-    fallback_intent, fallback_conf = _classify_intent_with_gemini(clean_q)
     return IntentRoutingResult(
-        intent=fallback_intent,
-        decision_source="gemini_fallback",
-        confidence=round(fallback_conf, 4),
-        initial_chunks=chunks,
+        intent="rag",
+        decision_source=decision_source,
+        confidence=confidence,
+        initial_chunks=chunks or [],
     )

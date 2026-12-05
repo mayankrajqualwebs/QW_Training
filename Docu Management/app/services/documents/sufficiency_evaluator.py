@@ -125,6 +125,8 @@ _STOPWORDS = {
     "whom", "why", "will", "with", "would", "you",
     "your", "yours", "tell", "explain", "describe",
     "find", "give", "show", "provide",
+    "summary", "summarize", "summarizing", "overview",
+    "details", "detail", "information",
 }
 
 
@@ -321,12 +323,11 @@ def _build_result(
 
 def _escalation_action(
     can_expand: bool,
+    has_partial_relevance: bool = True,
 ) -> RecommendedAction:
-    return (
-        "broader_retrieval"
-        if can_expand
-        else "document_summary"
-    )
+    if can_expand:
+        return "broader_retrieval"
+    return "document_summary" if has_partial_relevance else "insufficient_evidence"
 
 
 # ============================================================
@@ -396,7 +397,7 @@ def evaluate_context_sufficiency(
     ]
 
     if not valid_chunks:
-        action = _escalation_action(can_expand)
+        action = _escalation_action(can_expand, has_partial_relevance=False)
 
         return _build_result(
             action=action,
@@ -496,7 +497,30 @@ def evaluate_context_sufficiency(
                 metrics=metrics,
             )
 
-        action = _escalation_action(can_expand)
+        # If broader retrieval has already completed and strong lexical coverage
+        # of the actual topic terms was found with supporting retrieval evidence,
+        # let the grounded RAG generator evaluate and synthesize the section.
+        if (
+            not can_expand
+            and query_coverage >= 0.60
+            and (rerank_score >= 0.001 or (vector_similarity or 0.0) >= 0.15)
+        ):
+            return _build_result(
+                action="answer",
+                confidence=max(rerank_score, query_coverage * 0.75),
+                reason=(
+                    "Broader retrieval confirmed strong topic-term coverage in the "
+                    "top chunks. Proceeding to grounded answer generation."
+                ),
+                metrics=metrics,
+            )
+
+        has_partial = (
+            rerank_score >= rerank_weak
+            or (vector_similarity is not None and vector_similarity >= vector_weak)
+            or query_coverage >= coverage_weak
+        )
+        action = _escalation_action(can_expand, has_partial_relevance=has_partial)
 
         if (
             rerank_score >= rerank_weak
