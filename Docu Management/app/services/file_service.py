@@ -344,10 +344,16 @@ class FileService:
         if not safe_name:
             raise ValidationError("Invalid file name")
 
+        file_id = uuid.uuid4().hex
+        extension = (
+            ".pdf"
+            if content_type == "application/pdf"
+            else ".docx"
+        )
         object_key = (
             f"organizations/{project.organizationId}/"
             f"projects/{project_id}/"
-            f"files/{uuid.uuid4().hex}_{safe_name}"
+            f"files/{file_id}/original{extension}"
         )
 
         try:
@@ -371,6 +377,7 @@ class FileService:
                 size=data.size,
                 project_id=project_id,
                 uploaded_by_id=user_id,
+                file_id=file_id,
             )
 
         except Exception as error:

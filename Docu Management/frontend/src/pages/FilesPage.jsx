@@ -1,11 +1,12 @@
 
 import { useCallback, useEffect, useState } from "react";
-import { RefreshCw, FileText, Download } from "lucide-react";
+import { RefreshCw, FileText, Download, Pencil } from "lucide-react";
 import { useWorkspace } from "../hooks/useWorkspace";
 import { fileService } from "../services";
 import { errorMessage } from "../utils/error";
 import { EmptyMessage } from "../components/EmptyMessage";
 import { FileUpload } from "../features/files/components/FileUpload";
+import { PDFEditModal } from "../features/files/components/PDFEditModal";
 import { AIAssistantPanel } from "../components/AIAssistantModal";
 
 
@@ -28,6 +29,7 @@ export function FilesPage() {
     const [statusFilter, setStatusFilter] = useState("ALL");
 
     const [preview, setPreview] = useState(null);
+    const [editingPdfFile, setEditingPdfFile] = useState(null);
 
     const loadFiles = useCallback(async () => {
         if (!projectId) {
@@ -178,12 +180,24 @@ export function FilesPage() {
                         </p>
                     </div>
 
-                    <button
-                        className="secondary-button compact"
-                        onClick={() => setPreview(null)}
-                    >
-                        Back to Documents
-                    </button>
+                    <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+                        {preview.file.contentType === "application/pdf" &&
+                            preview.file.status === "UPLOADED" && (
+                                <button
+                                    className="primary-button compact"
+                                    onClick={() => setEditingPdfFile(preview.file)}
+                                >
+                                    <Pencil size={14} />
+                                    Edit PDF
+                                </button>
+                            )}
+                        <button
+                            className="secondary-button compact"
+                            onClick={() => setPreview(null)}
+                        >
+                            Back to Documents
+                        </button>
+                    </div>
                 </div>
 
                 <div className="document-preview-split">
@@ -235,6 +249,17 @@ export function FilesPage() {
                         />
                     </div>
                 </div>
+
+                {editingPdfFile && (
+                    <PDFEditModal
+                        file={editingPdfFile}
+                        onClose={() => setEditingPdfFile(null)}
+                        onEditSuccess={async () => {
+                            await loadFiles();
+                            await handlePreview(preview.file);
+                        }}
+                    />
+                )}
             </div>
         );
     }

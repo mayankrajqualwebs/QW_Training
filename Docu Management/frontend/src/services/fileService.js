@@ -68,4 +68,14 @@ export const fileService = {
     getSummary(fileId, forceRefresh = false) {
         return get(`/files/${fileId}/summary?force_refresh=${forceRefresh}`);
     },
+
+    // Inspect PDF structure and optional font metadata
+    inspectPdf(fileId, payload = {}) {
+        return post(`/files/${fileId}/inspect`, payload);
+    },
+
+    // Replace text in an uploaded PDF and save as a new version
+    replacePdfText(fileId, payload) {
+        return post(`/files/${fileId}/edit/replace-text`, payload);
+    },
 };

@@ -6,6 +6,8 @@ Handles database operations for project files and their versions
 using Prisma and PostgreSQL.
 """
 
+from typing import Optional
+
 from app.db.client import prisma
 
 
@@ -25,19 +27,24 @@ class FileRepository:
         size: int,
         project_id: str,
         uploaded_by_id: str,
+        file_id: Optional[str] = None,
     ):
         """Create a new pending file record."""
 
+        data = {
+            "name": name,
+            "originalName": original_name,
+            "objectKey": object_key,
+            "contentType": content_type,
+            "size": size,
+            "projectId": project_id,
+            "uploadedById": uploaded_by_id,
+        }
+        if file_id is not None:
+            data["id"] = file_id
+
         return await prisma.projectfile.create(
-            data={
-                "name": name,
-                "originalName": original_name,
-                "objectKey": object_key,
-                "contentType": content_type,
-                "size": size,
-                "projectId": project_id,
-                "uploadedById": uploaded_by_id,
-            },
+            data=data,
             include={
                 "project": True,
                 "versions": True,
