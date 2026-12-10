@@ -107,7 +107,7 @@ async def test_organization_controller_translates_conflict_to_409():
     with pytest.raises(HTTPException) as exc_info:
         await controller.create_organization(
             data=OrganizationCreate(name="Acme Corp", slug="acme"),
-            user=MagicMock(id="user_123"),
+            user=MagicMock(id="user_123", platformRole="ADMIN"),
         )
     assert exc_info.value.status_code == 409
     assert exc_info.value.detail == "Organization slug already exists"
@@ -151,7 +151,7 @@ async def test_project_controller_translates_not_found_to_404():
         await controller.create_project(
             organization_id="non_existent_org",
             data=ProjectCreate(name="Proj", slug="proj"),
-            user=MagicMock(id="user_1"),
+            user=MagicMock(id="user_1", platformRole="ADMIN"),
         )
     assert exc_info.value.status_code == 404
     assert exc_info.value.detail == "Organization not found"
@@ -255,7 +255,7 @@ async def test_api_key_controller_translates_validation_to_422():
             organization_id="org_1",
             project_id="proj_1",
             data=ApiKeyCreate(name="Key", scopes=["data:read"]),
-            user=MagicMock(id="user_1"),
+            user=MagicMock(id="user_1", platformRole="ADMIN"),
         )
     assert exc_info.value.status_code == 422
     assert exc_info.value.detail == "Duplicate scopes are not allowed"

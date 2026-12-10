@@ -94,7 +94,7 @@ async def test_pdf_edit_service_rejects_non_pdf_and_pending():
     project = SimpleNamespace(id="proj-1", organizationId="org-1")
 
     file_service = MagicMock()
-    file_service._get_project_and_check_access = AsyncMock(return_value=(project, SimpleNamespace(role="EDITOR")))
+    file_service._get_project_and_check_access = AsyncMock(return_value=(project, SimpleNamespace(role="DEVELOPER")))
     file_service._check_upload_permission = MagicMock()
 
     service = PDFEditService(
@@ -140,14 +140,17 @@ async def test_pdf_edit_service_creates_new_version_without_overwriting_original
         originalName="contract.pdf",
         status="UPLOADED",
         contentType="application/pdf",
-        objectKey="files/file-1/versions/v1_original.pdf",
+        objectKey=(
+            "organizations/org-1/projects/proj-1/"
+            "files/file-1/versions/v1_original.pdf"
+        ),
         currentVersion=1,
     )
 
     file_service = MagicMock()
     file_service._get_file_and_check_access = AsyncMock(return_value=file_model)
     file_service._get_project_and_check_access = AsyncMock(
-        return_value=(project, SimpleNamespace(role="EDITOR"))
+        return_value=(project, SimpleNamespace(role="DEVELOPER"))
     )
     file_service._check_upload_permission = MagicMock()
 
@@ -180,7 +183,10 @@ async def test_pdf_edit_service_creates_new_version_without_overwriting_original
     assert res["new_version_number"] == 2
     assert res["replacements_made"] == 1
     assert res["new_object_key"] != file_model.objectKey
-    assert res["new_object_key"].startswith("files/file-1/versions/v2_edit_")
+    assert res["new_object_key"].startswith(
+        "organizations/org-1/projects/proj-1/"
+        "files/file-1/versions/v2_edit_"
+    )
 
     storage_service.upload_file_content.assert_awaited_once()
     file_repo.update_file_with_version.assert_awaited_once()

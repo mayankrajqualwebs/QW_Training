@@ -150,6 +150,8 @@ class PDFEditService:
             output_bytes = output_path.read_bytes()
             new_version_number = previous_version + 1
             new_object_key = (
+                f"organizations/{project.organizationId}/"
+                f"projects/{project.id}/"
                 f"files/{file_model.id}/versions/"
                 f"v{new_version_number}_edit_{uuid.uuid4().hex}.pdf"
             )
