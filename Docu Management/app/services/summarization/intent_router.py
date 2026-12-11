@@ -181,6 +181,16 @@ _NATURAL_GLOBAL_SUMMARY_PATTERNS = [
     r"(?:this|the)\s+(?:document|file|policy)\b",
 ]
 
+_DEICTIC_GLOBAL_SUMMARY_PATTERNS = [
+    r"\b(?:give\s+me\s+|provide\s+)?(?:a\s+|an\s+|the\s+)?(?:full\s+|complete\s+|brief\s+|quick\s+|detailed\s+)?(?:summary|overview)\s+(?:of|for|on|about)\s+(?:this|it)\s*(?:[.!?]+|$)",
+    r"\b(?:summariz(?:e|ing)|explain)\s+(?:this|it)\s*(?:[.!?]+|$)",
+]
+
+_DEICTIC_GLOBAL_REGEX = re.compile(
+    "|".join(_DEICTIC_GLOBAL_SUMMARY_PATTERNS),
+    re.IGNORECASE,
+)
+
 _EXPLICIT_GLOBAL_REGEX = re.compile(
     "|".join(_EXPLICIT_GLOBAL_SUMMARY_PATTERNS),
     re.IGNORECASE,
@@ -234,6 +244,11 @@ def _classify_intent_deterministically(
     # Specific page, chapter, section, table, etc. takes precedence for Q&A.
     if _LOCATION_SCOPE_REGEX.search(clean_q):
         return "rag", "location_scope", 0.98
+
+    # Bare deictic whole-document requests ("overview of this", "summarize this")
+    # must precede topic_scope so "this"/"it" is not treated as a topic noun.
+    if _DEICTIC_GLOBAL_REGEX.search(clean_q):
+        return "document_summary", "explicit_global_summary", 0.95
 
     # A focused topic should remain RAG, even if the question uses
     # broad wording such as "everything" or "important".
