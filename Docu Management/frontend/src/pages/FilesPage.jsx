@@ -211,6 +211,7 @@ export function FilesPage() {
                         ) : preview.url ? (
                             preview.file.contentType === "application/pdf" ? (
                                 <iframe
+                                    key={preview.url}
                                     src={preview.url}
                                     title={preview.file.name}
                                     className="document-preview-frame"
@@ -246,6 +247,10 @@ export function FilesPage() {
                             projectId={projectId}
                             documentId={preview.file.id}
                             documentName={preview.file.name}
+                            onDocumentUpdated={async () => {
+                                await loadFiles();
+                                await handlePreview(preview.file);
+                            }}
                         />
                     </div>
                 </div>

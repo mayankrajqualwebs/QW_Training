@@ -1,11 +1,20 @@
 import { useEffect, useRef, useState } from "react";
 import { aiService } from "../services/aiService";
+import { errorMessage } from "../utils/error";
+import { EditProposalCard } from "../features/files/components/EditProposalCard";
 
-export function AIAssistantPanel({ projectId, documentId = null, documentName = null, onClose = null }) {
+export function AIAssistantPanel({
+    projectId,
+    documentId = null,
+    documentName = null,
+    onClose = null,
+    onDocumentUpdated = null,
+}) {
     const [question, setQuestion] = useState("");
     const [loading, setLoading] = useState(false);
     const [messages, setMessages] = useState([]);
     const messagesEndRef = useRef(null);
+    const inFlightPlansRef = useRef(new Set());
 
     useEffect(() => {
         messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -33,6 +42,16 @@ export function AIAssistantPanel({ projectId, documentId = null, documentName = 
                     cached: res.cached,
                     model: res.model,
                     sources: res.sources || [],
+                    proposedEdit: res.proposed_edit || null,
+                    editState: res.proposed_edit
+                        ? {
+                              status: res.proposed_edit.status || "PENDING",
+                              submittingAction: null,
+                              error: "",
+                              refreshWarning: "",
+                              result: null,
+                          }
+                        : null,
                 },
             ]);
         } catch (err) {
@@ -40,11 +59,97 @@ export function AIAssistantPanel({ projectId, documentId = null, documentName = 
                 ...prev,
                 {
                     role: "assistant",
-                    error: err?.response?.data?.detail || err?.message || "Failed to get AI response.",
+                    error: errorMessage(err),
                 },
             ]);
         } finally {
             setLoading(false);
+        }
+    };
+
+    const updateMessageEditState = (msgIndex, patch) => {
+        setMessages((prev) =>
+            prev.map((m, idx) =>
+                idx === msgIndex
+                    ? { ...m, editState: { ...(m.editState || {}), ...patch } }
+                    : m
+            )
+        );
+    };
+
+    const handleConfirmEdit = async (msgIndex, planId) => {
+        const target = messages[msgIndex];
+        if (
+            !planId ||
+            !target?.editState ||
+            target.editState.status !== "PENDING" ||
+            inFlightPlansRef.current.has(planId)
+        ) {
+            return;
+        }
+
+        inFlightPlansRef.current.add(planId);
+        updateMessageEditState(msgIndex, { submittingAction: "confirm", error: "", refreshWarning: "" });
+
+        let result;
+        try {
+            result = await aiService.confirmEdit(projectId, planId);
+            updateMessageEditState(msgIndex, {
+                status: "EXECUTED",
+                submittingAction: null,
+                error: "",
+                result,
+            });
+        } catch (err) {
+            updateMessageEditState(msgIndex, {
+                submittingAction: null,
+                error: errorMessage(err),
+            });
+            inFlightPlansRef.current.delete(planId);
+            return;
+        }
+
+        inFlightPlansRef.current.delete(planId);
+
+        if (onDocumentUpdated) {
+            try {
+                await onDocumentUpdated(result);
+            } catch (refreshErr) {
+                updateMessageEditState(msgIndex, {
+                    refreshWarning: `Saved Version ${result.new_version_number}, but preview refresh failed: ${errorMessage(refreshErr)}`,
+                });
+            }
+        }
+    };
+
+    const handleCancelEdit = async (msgIndex, planId) => {
+        const target = messages[msgIndex];
+        if (
+            !planId ||
+            !target?.editState ||
+            target.editState.status !== "PENDING" ||
+            inFlightPlansRef.current.has(planId)
+        ) {
+            return;
+        }
+
+        inFlightPlansRef.current.add(planId);
+        updateMessageEditState(msgIndex, { submittingAction: "cancel", error: "" });
+
+        try {
+            const res = await aiService.cancelEdit(projectId, planId);
+            updateMessageEditState(msgIndex, {
+                status: res?.status || "CANCELLED",
+                submittingAction: null,
+                error: "",
+            });
+        } catch (err) {
+            updateMessageEditState(msgIndex, {
+                submittingAction: null,
+                error: errorMessage(err),
+            });
+        } finally {
+            inFlightPlansRef.current.delete(planId);
         }
     };
 
@@ -160,7 +265,11 @@ export function AIAssistantPanel({ projectId, documentId = null, documentName = 
                                                 fontWeight: 600,
                                             }}
                                         >
-                                            {msg.intent === "document_summary" ? "Full Summary" : "RAG Answer"}
+                                            {msg.intent === "document_summary"
+                                                ? "Full Summary"
+                                                : msg.intent === "document_edit"
+                                                  ? "Edit Proposal"
+                                                  : "RAG Answer"}
                                         </span>
                                         {msg.cached && (
                                             <span
@@ -181,6 +290,19 @@ export function AIAssistantPanel({ projectId, documentId = null, documentName = 
                                     </div>
 
                                     <div style={{ whiteSpace: "pre-wrap" }}>{msg.text}</div>
+
+                                    {msg.proposedEdit && (
+                                        <EditProposalCard
+                                            proposedEdit={msg.proposedEdit}
+                                            editState={msg.editState}
+                                            onConfirm={() =>
+                                                void handleConfirmEdit(idx, msg.proposedEdit.plan_id)
+                                            }
+                                            onCancel={() =>
+                                                void handleCancelEdit(idx, msg.proposedEdit.plan_id)
+                                            }
+                                        />
+                                    )}
 
                                     {/* {msg.sources && msg.sources.length > 0 && (
                                         <div
