@@ -101,7 +101,10 @@ class PDFEditService:
         )
         self.file_service._check_upload_permission(membership)
 
-        with tempfile.TemporaryDirectory(prefix="pdf_edit_") as tmpdir:
+        with tempfile.TemporaryDirectory(
+            prefix="pdf_edit_",
+            ignore_cleanup_errors=True,
+        ) as tmpdir:
             tmp_root = Path(tmpdir)
             input_path = tmp_root / "input.pdf"
             output_path = tmp_root / "output.pdf"
@@ -229,7 +232,10 @@ class PDFEditService:
         )
         self._ensure_pdf_editable(file_model)
 
-        with tempfile.TemporaryDirectory(prefix="pdf_inspect_") as tmpdir:
+        with tempfile.TemporaryDirectory(
+            prefix="pdf_inspect_",
+            ignore_cleanup_errors=True,
+        ) as tmpdir:
             input_path = Path(tmpdir) / "input.pdf"
             await self.storage_service.download_file_to_path(
                 object_key=file_model.objectKey,

@@ -42,6 +42,8 @@ _INFORMATIONAL_QUESTION_PREFIX_REGEX = re.compile(
 _DOCUMENT_EDIT_PATTERNS = [
     r"(?:^|\b(?:please|can\s+you|could\s+you|would\s+you)\s+)(?:replace|swap|substitute)\s+.+?\s+(?:with|for|to|by)\s+.+",
     r"(?:^|\b(?:please|can\s+you|could\s+you|would\s+you)\s+)(?:change|update|modify|edit)\s+.+?\s+(?:to|into|with)\s+.+",
+    r"\binstead\s+of\s+.+?\b(?:put|use|set|write|insert|replace(?:\s+with)?)\b.+",
+    r"(?:^|\b(?:please|can\s+you|could\s+you|would\s+you)\s+)(?:put|use|set|insert)\s+.+?\s+instead\s+of\s+.+",
 ]
 
 _DOCUMENT_EDIT_REGEX = re.compile(
@@ -328,8 +330,7 @@ Classify the user's request into exactly one intent:
 
 2. document_edit
    The user is instructing the system to modify, replace, change,
-   or update text inside a document (for example, replacing a name,
-   value, or phrase).
+   put/use values instead of placeholders, or update text inside a document.
 
 3. rag
    The user wants information about a particular topic, rule, fact,

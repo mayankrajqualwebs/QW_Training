@@ -27,6 +27,7 @@ from app.schemas.ai import (
     AIAssistantAskResponse,
     ParsedEditInstruction,
     ProposedEditPlan,
+    ReplacementPair,
 )
 from app.services.exceptions import ConflictError, ForbiddenError, ValidationError
 from app.services.file_service import FileService
@@ -119,6 +120,77 @@ class DocumentEditProposalService:
         return None, (
             "Please select a PDF document or mention its filename so I know which file to edit. "
             f"Available uploaded PDFs: {available}."
+        )
+
+    @staticmethod
+    def _clean_value_token(token: str) -> str:
+        # Unwrap markdown links such as [abc@gmail.com](mailto:abc@gmail.com)
+        cleaned = re.sub(
+            r"\[([^\]]+)\]\((?:mailto:)?[^)]+\)",
+            r"\1",
+            token.strip(),
+        )
+        return cleaned.strip().strip("\"'")
+
+    @classmethod
+    def _try_parse_edit_deterministically(
+        cls,
+        question: str,
+    ) -> Optional[ParsedEditInstruction]:
+        """
+        Deterministically extract explicit bracketed placeholder-to-value pairs
+        for patterns like:
+          "[A] [B] [C] instead of this put actual name like X, Y, Z"
+        Returns None when the structure is not an unambiguous deterministic list.
+        """
+        clean_q = (question or "").strip()
+        m = re.search(
+            r"^(?P<lhs>.+?)\s+instead\s+of\s+(?:this|these|them)\s+"
+            r"(?:put|use|set|write|insert)\s+"
+            r"(?:(?:actual|the|new)\s+(?:names?|values?|details?|text)\s+(?:like|as|:)?\s*)?"
+            r"(?P<rhs>.+)$",
+            clean_q,
+            re.IGNORECASE,
+        )
+        if not m:
+            return None
+
+        lhs = m.group("lhs")
+        rhs = m.group("rhs").strip()
+        placeholders = re.findall(r"\[[^\[\]]+\]", lhs)
+        if not placeholders:
+            return None
+
+        raw_tokens = [cls._clean_value_token(t) for t in rhs.split(",")]
+        tokens = [t for t in raw_tokens if t]
+        if not tokens:
+            return None
+
+        if len(tokens) == len(placeholders):
+            pairs = [
+                ReplacementPair(old_text=ph, new_text=val)
+                for ph, val in zip(placeholders, tokens)
+            ]
+            return ParsedEditInstruction(replacements=pairs)
+
+        # Handle placeholders that themselves contain commas (e.g. "[City, Country]")
+        # when the extra comma-separated tokens match the placeholder's internal parts.
+        expected_parts = [len([p for p in ph.strip("[]").split(",") if p.strip()]) for ph in placeholders]
+        if sum(expected_parts) == len(tokens):
+            pairs: list[ReplacementPair] = []
+            idx = 0
+            for ph, part_count in zip(placeholders, expected_parts):
+                chunk = ", ".join(tokens[idx : idx + part_count])
+                pairs.append(ReplacementPair(old_text=ph, new_text=chunk))
+                idx += part_count
+            return ParsedEditInstruction(replacements=pairs)
+
+        return ParsedEditInstruction(
+            needs_clarification=True,
+            clarification_message=(
+                f"Found {len(placeholders)} placeholder(s) but {len(tokens)} replacement value(s). "
+                "Please provide one replacement value per placeholder so I can match them unambiguously."
+            ),
         )
 
     def _parse_edit_instruction_with_gemini(
@@ -250,11 +322,15 @@ class DocumentEditProposalService:
                 metadata={"stage": "document_resolution", "plan_created": False},
             )
 
-        parsed, model_name = await asyncio.to_thread(
-            self._parse_edit_instruction_with_gemini,
-            question,
-            file_model.name,
-        )
+        deterministic = self._try_parse_edit_deterministically(question)
+        if deterministic is not None:
+            parsed, model_name = deterministic, "deterministic"
+        else:
+            parsed, model_name = await asyncio.to_thread(
+                self._parse_edit_instruction_with_gemini,
+                question,
+                file_model.name,
+            )
         replacements, pages, validation_error = self._build_validated_replacements(parsed)
         if validation_error:
             return AIAssistantAskResponse(
@@ -265,7 +341,10 @@ class DocumentEditProposalService:
                 metadata={"stage": "instruction_validation", "plan_created": False},
             )
 
-        with tempfile.TemporaryDirectory(prefix="pdf_proposal_") as tmpdir:
+        with tempfile.TemporaryDirectory(
+            prefix="pdf_proposal_",
+            ignore_cleanup_errors=True,
+        ) as tmpdir:
             input_path = Path(tmpdir) / "input.pdf"
             await self.storage_service.download_file_to_path(
                 object_key=file_model.objectKey,

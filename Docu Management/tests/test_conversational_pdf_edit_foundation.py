@@ -458,3 +458,75 @@ def test_ai_ask_endpoint_returns_edit_proposal_without_mutating(
     assert body["proposed_edit"]["plan_id"] == "plan-1"
     assert body["proposed_edit"]["status"] == "PENDING"
     proposal_mock.assert_awaited_once()
+
+
+# ---------------------------------------------------------------------
+# 5. Multi-Pair Placeholder & Dry-Run Regression Tests
+# ---------------------------------------------------------------------
+
+
+def test_exact_multi_placeholder_request_intent_and_parsing(tmp_path: Path):
+    exact_prompt = (
+        "[Author Name 2] [Department / School of Engineering] "
+        "[University / Institution] [City, Country] [email address] "
+        "instead of this put actual name like ABC, AIML, IIT Indore, "
+        "Indore,India, [abc@gmail.com](mailto:abc@gmail.com)"
+    )
+
+    assert route_user_intent(exact_prompt, "doc-1") == "document_edit"
+    routing = route_intent_with_retrieval(exact_prompt, document_id=None)
+    assert routing.intent == "document_edit"
+    assert routing.decision_source == "explicit_document_edit"
+
+    parsed = DocumentEditProposalService._try_parse_edit_deterministically(exact_prompt)
+    assert parsed is not None
+    assert parsed.needs_clarification is False
+    replacements, _, err = DocumentEditProposalService._build_validated_replacements(parsed)
+    assert err is None
+    assert replacements == {
+        "[Author Name 2]": "ABC",
+        "[Department / School of Engineering]": "AIML",
+        "[University / Institution]": "IIT Indore",
+        "[City, Country]": "Indore, India",
+        "[email address]": "abc@gmail.com",
+    }
+
+    # Verify PDFModifier dry-run processes all 5 replacements in one operation
+    pdf_path = _create_pdf(
+        tmp_path / "paper.pdf",
+        [
+            "[Author Name 2]\n[Department / School of Engineering]\n"
+            "[University / Institution]\n[City, Country]\n[email address]"
+        ],
+    )
+    dry_run = PDFModifierAdapter().dry_run_replace_text(pdf_path, replacements)
+    assert dry_run.valid is True
+    assert dry_run.replacements_made == 5
+    assert dry_run.affected_pages == [1]
+    assert dry_run.warnings == []
+
+
+def test_dry_run_reports_warning_when_one_placeholder_is_missing(tmp_path: Path):
+    pdf_path = _create_pdf(tmp_path / "paper.pdf", ["[Author Name 2]"])
+    dry_run = PDFModifierAdapter().dry_run_replace_text(
+        pdf_path,
+        {
+            "[Author Name 2]": "ABC",
+            "[Missing Placeholder]": "XYZ",
+        },
+    )
+    assert dry_run.replacements_made == 1
+    assert any("[Missing Placeholder]" in w for w in dry_run.warnings)
+
+
+def test_ambiguous_mapping_requests_clarification_and_questions_stay_rag():
+    ambiguous_prompt = (
+        "[Author Name 2] [University / Institution] instead of this put ABC"
+    )
+    parsed = DocumentEditProposalService._try_parse_edit_deterministically(ambiguous_prompt)
+    assert parsed is not None
+    assert parsed.needs_clarification is True
+
+    # Questions mentioning placeholders must remain RAG
+    assert route_user_intent("What is in [Author Name 2]?", "doc-1") == "rag"
+    assert route_user_intent("Why does [University / Institution] appear here?", "doc-1") == "rag"

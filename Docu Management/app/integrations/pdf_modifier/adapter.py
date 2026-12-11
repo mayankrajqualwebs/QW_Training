@@ -168,7 +168,10 @@ class PDFModifierAdapter:
         """
         source_structure = self.inspect(input_path, password=password)
 
-        with tempfile.TemporaryDirectory(prefix="pdf_dry_run_") as tmpdir:
+        with tempfile.TemporaryDirectory(
+            prefix="pdf_dry_run_",
+            ignore_cleanup_errors=True,
+        ) as tmpdir:
             temp_output = Path(tmpdir) / "dry_run_output.pdf"
             mod_result = self.replace_text(
                 input_path=input_path,
@@ -182,6 +185,7 @@ class PDFModifierAdapter:
             )
 
             affected_pages: list[int] = []
+            warnings = list(mod_result.warnings)
             valid = True
             if mod_result.replacements_made > 0:
                 validation = self.verify(
@@ -191,6 +195,18 @@ class PDFModifierAdapter:
                 )
                 valid = validation.valid
                 output_structure = self.inspect(temp_output, password=password)
+                src_all_text = "\n".join(
+                    el.text for p in source_structure.pages for el in p.elements
+                )
+                out_all_text = "\n".join(
+                    el.text for p in output_structure.pages for el in p.elements
+                )
+                for old_text in replacements:
+                    if not use_regex and old_text in src_all_text and old_text not in out_all_text:
+                        continue
+                    if not use_regex and old_text not in src_all_text:
+                        warnings.append(f"No match found for '{old_text}'.")
+
                 for src_page, out_page in zip(
                     source_structure.pages, output_structure.pages
                 ):
@@ -203,6 +219,6 @@ class PDFModifierAdapter:
                 replacements_made=mod_result.replacements_made,
                 pages_modified_count=mod_result.pages_modified,
                 affected_pages=affected_pages,
-                warnings=list(mod_result.warnings),
+                warnings=warnings,
                 valid=valid,
             )

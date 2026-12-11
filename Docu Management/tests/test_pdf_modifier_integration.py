@@ -196,3 +196,27 @@ def test_pdf_edit_routes_registered_on_fastapi_app():
     paths = set(app.openapi()["paths"].keys())
     assert "/files/{file_id}/edit/replace-text" in paths
     assert "/files/{file_id}/inspect" in paths
+
+
+def test_insert_replacement_falls_back_when_fontfile_missing(tmp_path: Path):
+    from pdf_modifier import PDFModifier
+
+    src = _create_sample_pdf(tmp_path / "in.pdf", "Hello World")
+    out = tmp_path / "out.pdf"
+    doc = fitz.open(str(src))
+    page = doc[0]
+    with PDFModifier(src, out) as modifier:
+        modifier._insert_replacement(
+            page,
+            {
+                "origin": (72, 100),
+                "text": "Fallback OK",
+                "size": 12,
+                "color": 0,
+                "fontname": "CustomMissingFont-Regular",
+                "fontfile": None,
+                "url": None,
+            },
+        )
+    doc.close()
+    assert out.parent.exists()
