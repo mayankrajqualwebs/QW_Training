@@ -9,6 +9,7 @@ using Prisma and PostgreSQL.
 from typing import Optional
 
 from app.db.client import prisma
+from app.services.exceptions import ConflictError
 
 
 class FileRepository:
@@ -306,13 +307,50 @@ class FileRepository:
         content_type: str,
         size: int,
         uploaded_by_id: str,
+        expected_current_version: Optional[int] = None,
     ):
         """
         Update the current file object and create its new version.
 
-        The file update and nested version creation are performed
-        together by Prisma.
+        When expected_current_version is supplied, enforces atomic optimistic
+        concurrency on ProjectFile.currentVersion inside a database transaction.
         """
+        if expected_current_version is not None:
+            async with prisma.tx() as transaction:
+                updated_count = await transaction.projectfile.update_many(
+                    where={
+                        "id": file_id,
+                        "currentVersion": expected_current_version,
+                    },
+                    data={
+                        "objectKey": object_key,
+                        "contentType": content_type,
+                        "size": size,
+                        "currentVersion": version_number,
+                    },
+                )
+                if updated_count == 0:
+                    raise ConflictError(
+                        "Document version changed concurrently before the edit could be committed"
+                    )
+
+                await transaction.fileversion.create(
+                    data={
+                        "fileId": file_id,
+                        "versionNumber": version_number,
+                        "objectKey": object_key,
+                        "contentType": content_type,
+                        "size": size,
+                        "uploadedById": uploaded_by_id,
+                    }
+                )
+                return await transaction.projectfile.find_unique(
+                    where={"id": file_id},
+                    include={
+                        "project": True,
+                        "versions": True,
+                    },
+                )
 
         return await prisma.projectfile.update(
             where={

@@ -8,17 +8,27 @@ and full-document Map-Reduce summarization.
 import asyncio
 import json
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from fastapi.responses import StreamingResponse
 
 from app.controllers.file_controller import file_controller
 from app.core.dependencies import get_current_user
-from app.schemas.ai import AIAssistantAskRequest, AIAssistantAskResponse
+from app.schemas.ai import (
+    AIAssistantAskRequest,
+    AIAssistantAskResponse,
+    DocumentEditCancelResponse,
+    DocumentEditPlanActionRequest,
+)
+from app.schemas.pdf_edit import PDFReplaceTextResponse
 from app.schemas.summarization import SummaryRequest
 from app.services.ai_orchestrator import finalize_rag_answer, orchestrate_ai_request
+from app.services.document_edit_execution_service import document_edit_execution_service
+from app.services.document_edit_proposal_service import document_edit_proposal_service
 from app.services.documents.answer_generation import generate_grounded_answer_stream
 from app.services.documents.pipeline_runner import run_s3_document_pipeline_async
 from app.services.documents.storage import get_document_status
+from app.services.exceptions import ConflictError, ForbiddenError, NotFoundError, ValidationError
+from app.services.summarization.intent_router import route_intent_with_retrieval
 from app.services.summarization.summary_service import summarize_document
 
 router = APIRouter(tags=["AI Assistant"])
@@ -52,6 +62,32 @@ async def ask_ai_assistant(
         project_id, user.id
     )
     org_id = str(project.organizationId)
+
+    # Check edit intent before RAG/summarization orchestration so edit commands
+    # never run RAG retrieval and instead produce a validated, non-mutating plan.
+    preliminary_routing = await asyncio.to_thread(
+        route_intent_with_retrieval,
+        question=data.question,
+        document_id=None,
+    )
+    if preliminary_routing.intent == "document_edit":
+        try:
+            return await document_edit_proposal_service.create_edit_proposal(
+                question=data.question,
+                project_id=project_id,
+                user=user,
+                document_id=data.document_id,
+            )
+        except NotFoundError as exc:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=exc.detail) from exc
+        except ForbiddenError as exc:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=exc.detail) from exc
+        except ConflictError as exc:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=exc.detail) from exc
+        except ValidationError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=exc.detail
+            ) from exc
 
     if data.document_id:
         file_model = await file_controller.service._get_file_and_check_access(
@@ -162,3 +198,89 @@ async def get_file_summary(
         return summary_res.to_dict()
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
+
+
+@router.post(
+    "/projects/{project_id}/ai/edit/confirm",
+    response_model=PDFReplaceTextResponse,
+)
+async def confirm_ai_edit_plan(
+    project_id: str,
+    data: DocumentEditPlanActionRequest,
+    background_tasks: BackgroundTasks,
+    user=Depends(get_current_user),
+):
+    """Confirm and execute a server-persisted PENDING DocumentEditPlan."""
+    try:
+        result = await document_edit_execution_service.confirm_plan(
+            plan_id=data.plan_id,
+            project_id=project_id,
+            user=user,
+        )
+    except NotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=exc.detail) from exc
+    except ForbiddenError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=exc.detail) from exc
+    except ConflictError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=exc.detail) from exc
+    except ValidationError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=exc.detail
+        ) from exc
+
+    reprocess_queued = False
+    if result.get("version_created") and result.get("reprocess_ai", True):
+        background_tasks.add_task(
+            run_s3_document_pipeline_async,
+            file_id=result["file_id"],
+            s3_key=result["new_object_key"],
+            file_name=result["file_name"],
+            organization_id=result["organization_id"],
+            project_id=result["project_id"],
+            content_type=result["content_type"],
+            original_name=result["original_name"],
+        )
+        reprocess_queued = True
+
+    return PDFReplaceTextResponse(
+        file_id=result["file_id"],
+        project_id=result["project_id"],
+        organization_id=result["organization_id"],
+        version_created=result["version_created"],
+        previous_version_number=result["previous_version_number"],
+        new_version_number=result["new_version_number"],
+        replacements_made=result["replacements_made"],
+        pages_modified=result["pages_modified"],
+        warnings=result.get("warnings", []),
+        reprocess_queued=reprocess_queued,
+    )
+
+
+@router.post(
+    "/projects/{project_id}/ai/edit/cancel",
+    response_model=DocumentEditCancelResponse,
+)
+async def cancel_ai_edit_plan(
+    project_id: str,
+    data: DocumentEditPlanActionRequest,
+    user=Depends(get_current_user),
+):
+    """Cancel a PENDING DocumentEditPlan without altering any document."""
+    try:
+        result = await document_edit_execution_service.cancel_plan(
+            plan_id=data.plan_id,
+            project_id=project_id,
+            user=user,
+        )
+    except NotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=exc.detail) from exc
+    except ForbiddenError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=exc.detail) from exc
+    except ConflictError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=exc.detail) from exc
+    except ValidationError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=exc.detail
+        ) from exc
+
+    return DocumentEditCancelResponse(**result)

@@ -75,6 +75,7 @@ class PDFEditService:
         whole_span: bool = False,
         pages: Optional[tuple[int, int]] = None,
         password: Optional[str] = None,
+        expected_source_version: Optional[int] = None,
     ) -> dict:
         """
         Download the current PDF version, apply text replacements in an isolated
@@ -85,6 +86,15 @@ class PDFEditService:
             file_id, user.id
         )
         self._ensure_pdf_editable(file_model)
+
+        if (
+            expected_source_version is not None
+            and int(file_model.currentVersion) != expected_source_version
+        ):
+            raise ConflictError(
+                f"Document version mismatch: expected v{expected_source_version}, "
+                f"but current version is v{file_model.currentVersion}"
+            )
 
         project, membership = await self.file_service._get_project_and_check_access(
             str(file_model.projectId), user.id
@@ -163,14 +173,24 @@ class PDFEditService:
             )
 
             try:
-                await self.file_repo.update_file_with_version(
-                    file_id=str(file_model.id),
-                    version_number=new_version_number,
-                    object_key=new_object_key,
-                    content_type="application/pdf",
-                    size=len(output_bytes),
-                    uploaded_by_id=user.id,
-                )
+                update_kwargs = {
+                    "file_id": str(file_model.id),
+                    "version_number": new_version_number,
+                    "object_key": new_object_key,
+                    "content_type": "application/pdf",
+                    "size": len(output_bytes),
+                    "uploaded_by_id": user.id,
+                }
+                if expected_source_version is not None:
+                    update_kwargs["expected_current_version"] = expected_source_version
+
+                await self.file_repo.update_file_with_version(**update_kwargs)
+            except ConflictError:
+                try:
+                    await self.storage_service.delete_file(new_object_key)
+                except Exception:
+                    pass
+                raise
             except Exception as db_exc:
                 try:
                     await self.storage_service.delete_file(new_object_key)
