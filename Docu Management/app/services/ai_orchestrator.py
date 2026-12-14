@@ -10,11 +10,9 @@ import logging
 import os
 from typing import Any
 
-from google import genai
-from google.genai import types
-
 from app.schemas.ai import AIAssistantAskResponse
 from app.schemas.summarization import SummaryRequest
+from app.services.ai.gemini_service import gemini_service
 from app.services.documents.answer_generation import generate_grounded_answer
 from app.services.documents.context_builder import build_rag_context
 from app.services.documents.search import search_similar_chunks
@@ -54,22 +52,19 @@ def _answer_question_from_summary(
         f"USER QUESTION:\n{question}"
     )
 
-    client = genai.Client(
-        api_key=api_key,
-        http_options=types.HttpOptions(
-            timeout=20000,
-            retry_options=types.HttpRetryOptions(attempts=1),
-        ),
-    )
     try:
-        resp = client.models.generate_content(
-            model=selected_model,
+        res = gemini_service.generate_text(
+            service="ai_orchestrator",
+            operation="answer_question_from_summary",
             contents=prompt,
-            config=types.GenerateContentConfig(temperature=0.2, max_output_tokens=1500),
+            model=selected_model,
+            fallback_models=(),
+            temperature=0.2,
+            max_output_tokens=1500,
+            timeout_ms=20000,
+            api_key=api_key,
         )
-        ans = (resp.text or "").strip()
-        if not ans:
-            return summary_text, selected_model, False
+        ans = res.text
 
         lowered = ans.lower()
         unanswered_markers = (
@@ -80,14 +75,12 @@ def _answer_question_from_summary(
             "does not address",
         )
         if any(marker in lowered for marker in unanswered_markers):
-            return ans, selected_model, False
+            return ans, res.model, False
 
-        return ans, selected_model, True
+        return ans, res.model, True
     except Exception as exc:
         logger.warning("Question-aware summary synthesis failed, returning summary: %s", exc)
         return summary_text, selected_model, False
-    finally:
-        client.close()
 
 
 def orchestrate_ai_request(

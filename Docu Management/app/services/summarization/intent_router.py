@@ -20,9 +20,7 @@ import os
 import re
 from typing import Any, Literal
 
-from google import genai
-from google.genai import types
-
+from app.services.ai.gemini_service import gemini_service
 from app.services.documents.search import search_similar_chunks
 
 logger = logging.getLogger(__name__)
@@ -363,27 +361,20 @@ Return ONLY valid JSON:
 }}
 """
 
-    client = None
-
     try:
-        client = genai.Client(
-            api_key=api_key,
-            http_options=types.HttpOptions(
-                timeout=10000,
-                retry_options=types.HttpRetryOptions(attempts=1),
-            ),
-        )
-
-        response = client.models.generate_content(
-            model=model_name,
+        res = gemini_service.generate_text(
+            service="intent_router",
+            operation="classify_intent",
             contents=prompt,
-            config=types.GenerateContentConfig(
-                temperature=0.0,
-                max_output_tokens=80,
-            ),
+            model=model_name,
+            fallback_models=(),
+            temperature=0.0,
+            max_output_tokens=80,
+            timeout_ms=10000,
+            api_key=api_key,
         )
 
-        raw = (response.text or "").strip()
+        raw = res.text
 
         raw = re.sub(
             r"^```(?:json)?\s*|\s*```$",
@@ -414,10 +405,6 @@ Return ONLY valid JSON:
             exc,
         )
         return "rag", 0.5
-
-    finally:
-        if client is not None:
-            client.close()
 
 
 # ---------------------------------------------------------------------
