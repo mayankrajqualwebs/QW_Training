@@ -84,6 +84,12 @@ def default_is_transient_error(exc: Exception) -> bool:
     )
 
 
+def default_is_stream_fallback_error(exc: Exception) -> bool:
+    """Match the original streaming fallback eligibility (503 / high demand)."""
+    msg = str(exc).lower()
+    return "503" in msg or "high demand" in msg
+
+
 class GeminiService:
     """Centralized, thread-safe Gemini client and request-tracing service."""
 
@@ -159,6 +165,7 @@ class GeminiService:
         response_mime_type: str | None = None,
         response_schema: Any = None,
         timeout_ms: int | None = None,
+        http_retry_attempts: int = 1,
     ) -> types.GenerateContentConfig:
         kwargs: dict[str, Any] = {"temperature": temperature}
         if max_output_tokens is not None:
@@ -172,7 +179,7 @@ class GeminiService:
         if timeout_ms is not None:
             kwargs["http_options"] = types.HttpOptions(
                 timeout=timeout_ms,
-                retry_options=types.HttpRetryOptions(attempts=1),
+                retry_options=types.HttpRetryOptions(attempts=http_retry_attempts),
             )
         return types.GenerateContentConfig(**kwargs)
 
@@ -208,6 +215,7 @@ class GeminiService:
         max_output_tokens: int | None = None,
         system_instruction: str | None = None,
         timeout_ms: int | None = 30000,
+        http_retry_attempts: int = 1,
         retry_attempts: int = 1,
         backoff: bool = False,
         is_transient_fn: Callable[[Exception], bool] = default_is_transient_error,
@@ -223,6 +231,7 @@ class GeminiService:
             max_output_tokens=max_output_tokens,
             system_instruction=system_instruction,
             timeout_ms=timeout_ms,
+            http_retry_attempts=http_retry_attempts,
         )
 
         start_ts = time.perf_counter()
@@ -299,6 +308,7 @@ class GeminiService:
         max_output_tokens: int | None = None,
         system_instruction: str | None = None,
         timeout_ms: int | None = 30000,
+        http_retry_attempts: int = 1,
         retry_attempts: int = 1,
         is_transient_fn: Callable[[Exception], bool] = default_is_transient_error,
         request_id: str | None = None,
@@ -315,6 +325,7 @@ class GeminiService:
             response_mime_type="application/json",
             response_schema=response_schema,
             timeout_ms=timeout_ms,
+            http_retry_attempts=http_retry_attempts,
         )
 
         start_ts = time.perf_counter()
@@ -362,8 +373,11 @@ class GeminiService:
                     )
                 except Exception as exc:
                     last_error = exc
-                    if not is_transient_fn(exc) and len(models_to_try) == 1:
+                    if not is_transient_fn(exc):
                         break
+
+            if last_error is not None and not is_transient_fn(last_error):
+                break
 
         trace = GeminiTraceRecord(
             request_id=req_id,
@@ -393,6 +407,8 @@ class GeminiService:
         max_output_tokens: int | None = None,
         system_instruction: str | None = None,
         timeout_ms: int | None = 30000,
+        http_retry_attempts: int = 1,
+        is_stream_fallback_fn: Callable[[Exception], bool] = default_is_stream_fallback_error,
         request_id: str | None = None,
         api_key: str | None = None,
     ) -> Iterator[str]:
@@ -405,6 +421,7 @@ class GeminiService:
             max_output_tokens=max_output_tokens,
             system_instruction=system_instruction,
             timeout_ms=timeout_ms,
+            http_retry_attempts=http_retry_attempts,
         )
 
         start_ts = time.perf_counter()
@@ -446,7 +463,7 @@ class GeminiService:
                 return
             except Exception as exc:
                 last_error = exc
-                if yielded_any:
+                if yielded_any or not is_stream_fallback_fn(exc):
                     trace = GeminiTraceRecord(
                         request_id=req_id,
                         service=service,

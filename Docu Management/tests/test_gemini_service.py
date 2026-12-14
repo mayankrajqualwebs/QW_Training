@@ -201,3 +201,105 @@ def test_concurrent_requests_share_client_safely(monkeypatch):
 
     assert ctor.call_count == 1
     assert results == [f"reply:q{i}" for i in range(12)]
+
+
+def test_non_transient_structured_error_stops_without_fallback(monkeypatch, caplog):
+    fake_client = _make_fake_client()
+    fake_client.models.generate_content.side_effect = PermissionError("401 Unauthorized")
+    monkeypatch.setattr("app.services.ai.gemini_service.genai.Client", lambda **kw: fake_client)
+
+    svc = GeminiService()
+    with caplog.at_level("INFO"):
+        with pytest.raises(PermissionError, match="401"):
+            svc.generate_structured(
+                service="answer_generation",
+                operation="non_transient_structured",
+                contents="Prompt",
+                response_schema=_SampleSchema,
+                model="primary-model",
+                fallback_models=("gemini-2.5-flash", "gemini-2.0-flash"),
+                http_retry_attempts=2,
+                api_key="test-key",
+            )
+
+    assert fake_client.models.generate_content.call_count == 1
+    assert any("attempts=1 fallback_used=False success=False" in r.message for r in caplog.records)
+
+
+def test_stream_post_chunk_failure_does_not_retry_and_pre_yield_non_503_does_not_fallback(
+    monkeypatch, caplog
+):
+    fake_client = _make_fake_client()
+
+    def failing_after_chunk(*, model, contents, config):
+        def _gen():
+            yield SimpleNamespace(text="Partial ")
+            raise RuntimeError("503 stream drop")
+
+        return _gen()
+
+    fake_client.models.generate_content_stream.side_effect = failing_after_chunk
+    monkeypatch.setattr("app.services.ai.gemini_service.genai.Client", lambda **kw: fake_client)
+
+    svc = GeminiService()
+    emitted: list[str] = []
+    with caplog.at_level("INFO"):
+        with pytest.raises(RuntimeError, match="503 stream drop"):
+            for chunk in svc.generate_stream(
+                service="answer_generation",
+                operation="stream_mid_fail",
+                contents="Prompt",
+                model="primary-model",
+                fallback_models=("gemini-2.5-flash",),
+                http_retry_attempts=2,
+                api_key="test-key",
+            ):
+                emitted.append(chunk)
+
+    assert emitted == ["Partial "]
+    assert fake_client.models.generate_content_stream.call_count == 1
+    assert any("attempts=1 fallback_used=False success=False" in r.message for r in caplog.records)
+
+    # Pre-yield non-503/non-high-demand error must not trigger fallback
+    fake_client.models.generate_content_stream.reset_mock()
+    fake_client.models.generate_content_stream.side_effect = ValueError("400 Bad Request")
+    with pytest.raises(ValueError, match="400 Bad Request"):
+        list(
+            svc.generate_stream(
+                service="answer_generation",
+                operation="stream_non_503",
+                contents="Prompt",
+                model="primary-model",
+                fallback_models=("gemini-2.5-flash",),
+                api_key="test-key",
+            )
+        )
+    assert fake_client.models.generate_content_stream.call_count == 1
+
+
+def test_http_retry_attempts_config_and_lazy_reinit_after_shutdown(monkeypatch):
+    clients = [_make_fake_client(), _make_fake_client()]
+    clients[1].models.generate_content.return_value = SimpleNamespace(
+        text="Reinitialized", usage_metadata=None
+    )
+    ctor = MagicMock(side_effect=clients)
+    monkeypatch.setattr("app.services.ai.gemini_service.genai.Client", ctor)
+
+    svc = GeminiService()
+    svc.startup(api_key="test-key")
+    svc.shutdown()
+    svc.shutdown()  # Repeated shutdown must not double-close
+    clients[0].close.assert_called_once()
+
+    res = svc.generate_text(
+        service="test",
+        operation="reinit",
+        contents="Hi",
+        model="gemini-2.5-flash",
+        http_retry_attempts=2,
+        api_key="test-key",
+    )
+    assert res.text == "Reinitialized"
+    assert ctor.call_count == 2
+    cfg = clients[1].models.generate_content.call_args.kwargs["config"]
+    assert cfg.http_options.retry_options.attempts == 2

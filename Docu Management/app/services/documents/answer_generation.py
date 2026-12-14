@@ -153,6 +153,7 @@ def generate_grounded_answer(
             max_output_tokens=2000,
             system_instruction=system_instruction,
             timeout_ms=30000,
+            http_retry_attempts=2,
             api_key=api_key,
             is_transient_fn=lambda exc: (
                 "503" in str(exc).lower()
@@ -237,5 +238,6 @@ Write a clear grounded answer with source citations.
         max_output_tokens=1500,
         system_instruction=system_instruction,
         timeout_ms=30000,
+        http_retry_attempts=2,
         api_key=api_key,
     )
