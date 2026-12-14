@@ -9,21 +9,31 @@ import asyncio
 from datetime import datetime, timezone
 import json
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Response, status
 from fastapi.responses import StreamingResponse
 
 from app.controllers.file_controller import file_controller
 from app.core.dependencies import get_current_user
+from app.repositories.conversation_repository import _UNSET
 from app.schemas.ai import (
     AIAssistantAskRequest,
     AIAssistantAskResponse,
+    ChatMessageResponse,
+    ConversationCreateRequest,
+    ConversationDetailResponse,
+    ConversationMessageSendRequest,
+    ConversationMessageSendResponse,
+    ConversationSummaryResponse,
+    ConversationUpdateRequest,
     DocumentEditCancelResponse,
     DocumentEditPlanActionRequest,
+    ProposedEditPlan,
 )
 from app.schemas.pdf_edit import PDFReplaceTextResponse
 from app.schemas.summarization import SummaryRequest
 from app.services.ai.understanding import understand_request
 from app.services.ai_orchestrator import finalize_rag_answer, orchestrate_ai_request
+from app.services.conversation_service import conversation_service
 from app.services.document_edit_execution_service import document_edit_execution_service
 from app.services.document_edit_proposal_service import document_edit_proposal_service
 from app.services.documents.answer_generation import generate_grounded_answer_stream
@@ -106,84 +116,133 @@ async def _resolve_pending_plan_summary(
     }
 
 
-@router.post(
-    "/projects/{project_id}/ai/ask",
-    response_model=AIAssistantAskResponse,
-)
-async def ask_ai_assistant(
-    project_id: str,
-    data: AIAssistantAskRequest,
-    user=Depends(get_current_user),
-):
-    """
-    Authenticated AI Assistant endpoint.
-    Automatically routes between full-document summarization and 2-stage RAG.
-    """
-    try:
-        project, _ = await file_controller.service._get_project_and_check_access(
-            project_id, user.id
+def _serialize_conversation(convo) -> ConversationSummaryResponse:
+    active_doc = getattr(convo, "activeDocument", None)
+    return ConversationSummaryResponse(
+        id=str(convo.id),
+        project_id=str(convo.projectId),
+        organization_id=str(convo.organizationId),
+        active_document_id=str(convo.activeDocumentId) if convo.activeDocumentId else None,
+        active_document_name=getattr(active_doc, "name", None) if active_doc else None,
+        title=convo.title,
+        rolling_summary=getattr(convo, "rollingSummary", None),
+        context_state=dict(getattr(convo, "contextState", None) or {}),
+        created_at=convo.createdAt,
+        updated_at=convo.updatedAt,
+    )
+
+
+def _serialize_message(msg) -> ChatMessageResponse:
+    proposed_edit = None
+    edit_plan = getattr(msg, "editPlan", None)
+    meta = dict(getattr(msg, "metadata", None) or {})
+    if edit_plan is not None:
+        payload = dict(getattr(edit_plan, "editPayload", None) or {})
+        pages_val = payload.get("pages")
+        if isinstance(pages_val, list) and len(pages_val) == 2:
+            pages_tuple = (int(pages_val[0]), int(pages_val[1]))
+        elif isinstance(pages_val, tuple) and len(pages_val) == 2:
+            pages_tuple = pages_val
+        else:
+            pages_tuple = None
+        proposed_edit = ProposedEditPlan(
+            plan_id=str(edit_plan.id),
+            file_id=str(edit_plan.fileId),
+            document_name=meta.get("document_name") or "",
+            source_version=int(edit_plan.sourceVersion),
+            replacements=dict(payload.get("replacements") or {}),
+            use_regex=bool(payload.get("use_regex", False)),
+            whole_span=bool(payload.get("whole_span", False)),
+            pages=pages_tuple,
+            expected_replacements=int(edit_plan.expectedReplacements),
+            affected_pages=list(edit_plan.expectedModifiedPages or []),
+            warnings=list(meta.get("warnings") or []),
+            status=str(getattr(edit_plan.status, "value", edit_plan.status)),
+            expires_at=edit_plan.expiresAt,
         )
-        org_id = str(project.organizationId)
+    return ChatMessageResponse(
+        id=str(msg.id),
+        conversation_id=str(msg.conversationId),
+        role=str(getattr(msg.role, "value", msg.role)),
+        content=msg.content,
+        intent=getattr(msg, "intent", None),
+        document_id=str(msg.documentId) if getattr(msg, "documentId", None) else None,
+        edit_plan_id=str(msg.editPlanId) if getattr(msg, "editPlanId", None) else None,
+        proposed_edit=proposed_edit,
+        metadata=meta,
+        created_at=msg.createdAt,
+    )
 
-        active_file_model = None
-        active_document_name = None
-        if data.document_id:
-            active_file_model = await file_controller.service._get_file_and_check_access(
-                data.document_id, user.id
-            )
-            active_document_name = active_file_model.name
 
-        pending_plan_summary = None
-        if data.pending_plan_id is not None:
-            pending_plan_summary = await _resolve_pending_plan_summary(
-                plan_id=data.pending_plan_id,
-                project_id=project_id,
-                org_id=org_id,
-                user_id=user.id,
-            )
-    except NotFoundError as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=exc.detail) from exc
-    except ForbiddenError as exc:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=exc.detail) from exc
-    except ConflictError as exc:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=exc.detail) from exc
+def _extract_assistant_content(resp: AIAssistantAskResponse) -> str:
+    if resp.summary:
+        return resp.summary
+    if resp.answer:
+        return resp.answer
+    if resp.proposed_edit is not None:
+        count = resp.proposed_edit.expected_replacements
+        doc_name = resp.proposed_edit.document_name
+        return f"Prepared edit proposal on '{doc_name}' ({count} replacement(s) matched)."
+    return ""
 
+
+async def _execute_ai_turn(
+    *,
+    project_id: str,
+    org_id: str,
+    user,
+    question: str,
+    document_id: str | None,
+    active_file_model,
+    active_document_name: str | None,
+    history,
+    pending_plan_summary: dict | None,
+    top_k: int,
+    search_mode: str,
+    rerank: bool,
+    max_context_chars: int,
+    stream: bool,
+):
     understanding = await asyncio.to_thread(
         understand_request,
-        question=data.question,
-        document_id=data.document_id,
+        question=question,
+        document_id=document_id,
         active_document_name=active_document_name,
-        history=data.history,
+        history=history,
         pending_plan_summary=pending_plan_summary,
     )
 
     if understanding.execution_mode == "clarify" or understanding.intent == "clarification":
-        return AIAssistantAskResponse(
-            intent="clarification",
-            model=understanding.model,
-            document_id=data.document_id,
-            answer=(
-                understanding.clarification_question
-                or "Could you please clarify what you would like me to do?"
+        return (
+            AIAssistantAskResponse(
+                intent="clarification",
+                model=understanding.model,
+                document_id=document_id,
+                answer=(
+                    understanding.clarification_question
+                    or "Could you please clarify what you would like me to do?"
+                ),
+                metadata={
+                    "decision_source": understanding.decision_source,
+                    "action": understanding.action,
+                    "ambiguity_reason": understanding.ambiguity_reason,
+                },
             ),
-            metadata={
-                "decision_source": understanding.decision_source,
-                "action": understanding.action,
-                "ambiguity_reason": understanding.ambiguity_reason,
-            },
+            understanding,
         )
 
     if understanding.intent == "document_edit":
         try:
-            return await document_edit_proposal_service.create_edit_proposal(
-                question=data.question,
+            edit_resp = await document_edit_proposal_service.create_edit_proposal(
+                question=question,
                 project_id=project_id,
                 user=user,
-                document_id=data.document_id,
+                document_id=document_id,
                 pre_parsed_instruction=understanding.to_parsed_edit_instruction(),
                 pre_parsed_model=understanding.model,
                 referenced_document=understanding.referenced_document,
             )
+            return edit_resp, understanding
         except NotFoundError as exc:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=exc.detail) from exc
         except ForbiddenError as exc:
@@ -197,7 +256,6 @@ async def ask_ai_assistant(
 
     if active_file_model is not None:
         file_id_val = str(active_file_model.id)
-        # Auto-ingest if the file was uploaded before pipeline integration or failed earlier
         doc_status = await asyncio.to_thread(get_document_status, file_id_val)
         if doc_status is None or doc_status.get("status") != "READY":
             s3_key = (
@@ -216,18 +274,18 @@ async def ask_ai_assistant(
                     original_name=getattr(active_file_model, "originalName", None),
                 )
 
-    effective_question = understanding.resolved_query or data.question
+    effective_question = understanding.resolved_query or question
     try:
         orch = await asyncio.to_thread(
             orchestrate_ai_request,
             question=effective_question,
             project_id=project_id,
             organization_id=org_id,
-            document_id=data.document_id,
-            top_k=data.top_k,
-            search_mode=data.search_mode,
-            rerank=data.rerank,
-            max_context_chars=data.max_context_chars,
+            document_id=document_id,
+            top_k=top_k,
+            search_mode=search_mode,
+            rerank=rerank,
+            max_context_chars=max_context_chars,
             precomputed_intent=understanding.intent,
             precomputed_decision_source=understanding.decision_source,
         )
@@ -235,23 +293,133 @@ async def ask_ai_assistant(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
 
     if orch["response"] is not None:
-        return orch["response"]
+        return orch["response"], understanding
 
     rag_ctx = orch["rag_context"]
 
-    if data.stream:
+    if stream:
         def _sse_generator():
             yield f"data: {json.dumps({'type': 'sources', 'sources': rag_ctx.get('sources', [])})}\n\n"
             for token_chunk in generate_grounded_answer_stream(
-                question=data.question,
+                question=question,
                 rag_context=rag_ctx,
             ):
                 yield f"data: {json.dumps({'type': 'token', 'text': token_chunk})}\n\n"
             yield "data: {\"type\": \"done\"}\n\n"
 
-        return StreamingResponse(_sse_generator(), media_type="text/event-stream")
+        return StreamingResponse(_sse_generator(), media_type="text/event-stream"), understanding
 
-    return await asyncio.to_thread(finalize_rag_answer, data.question, rag_ctx)
+    rag_resp = await asyncio.to_thread(finalize_rag_answer, question, rag_ctx)
+    return rag_resp, understanding
+
+
+@router.post(
+    "/projects/{project_id}/ai/ask",
+    response_model=AIAssistantAskResponse,
+)
+async def ask_ai_assistant(
+    project_id: str,
+    data: AIAssistantAskRequest,
+    user=Depends(get_current_user),
+):
+    """
+    Authenticated AI Assistant endpoint.
+    Automatically routes between full-document summarization, 2-stage RAG, and PDF edit proposals.
+    Supports optional persistent conversation_id while remaining backward-compatible.
+    """
+    convo = None
+    try:
+        if data.conversation_id:
+            ctx = await conversation_service.load_understanding_context(
+                conversation_id=data.conversation_id,
+                project_id=project_id,
+                user_id=user.id,
+                override_document_id=data.document_id,
+                override_pending_plan_id=data.pending_plan_id,
+            )
+            convo = ctx["conversation"]
+            org_id = ctx["organization_id"]
+            active_file_model = ctx["active_file_model"]
+            active_document_name = ctx["active_document_name"]
+            effective_document_id = ctx["active_document_id"]
+            effective_history = ctx["history"]
+            pending_plan_summary = ctx["pending_plan_summary"]
+        else:
+            project, _ = await file_controller.service._get_project_and_check_access(
+                project_id, user.id
+            )
+            org_id = str(project.organizationId)
+
+            active_file_model = None
+            active_document_name = None
+            if data.document_id:
+                active_file_model = await file_controller.service._get_file_and_check_access(
+                    data.document_id, user.id
+                )
+                active_document_name = active_file_model.name
+
+            pending_plan_summary = None
+            if data.pending_plan_id is not None:
+                pending_plan_summary = await _resolve_pending_plan_summary(
+                    plan_id=data.pending_plan_id,
+                    project_id=project_id,
+                    org_id=org_id,
+                    user_id=user.id,
+                )
+            effective_document_id = data.document_id
+            effective_history = data.history
+    except NotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=exc.detail) from exc
+    except ForbiddenError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=exc.detail) from exc
+    except ConflictError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=exc.detail) from exc
+
+    result, understanding = await _execute_ai_turn(
+        project_id=project_id,
+        org_id=org_id,
+        user=user,
+        question=data.question,
+        document_id=effective_document_id,
+        active_file_model=active_file_model,
+        active_document_name=active_document_name,
+        history=effective_history,
+        pending_plan_summary=pending_plan_summary,
+        top_k=data.top_k,
+        search_mode=data.search_mode,
+        rerank=data.rerank,
+        max_context_chars=data.max_context_chars,
+        stream=data.stream,
+    )
+
+    if convo is not None and not isinstance(result, StreamingResponse):
+        assistant_text = _extract_assistant_content(result)
+        if assistant_text:
+            edit_plan_id = result.proposed_edit.plan_id if result.proposed_edit else None
+            meta = {
+                "model": result.model,
+                "cached": result.cached,
+                "sources": result.sources,
+            }
+            if result.proposed_edit:
+                meta["document_name"] = result.proposed_edit.document_name
+                meta["warnings"] = list(result.proposed_edit.warnings or [])
+            await conversation_service.record_turn(
+                conversation=convo,
+                user_question=data.question,
+                assistant_content=assistant_text,
+                intent=result.intent,
+                document_id=result.document_id or effective_document_id,
+                active_document_name=active_document_name,
+                referenced_document=understanding.referenced_document,
+                edit_plan_id=edit_plan_id,
+                section_references=understanding.section_references,
+                page_start=understanding.page_start,
+                page_end=understanding.page_end,
+                assistant_metadata=meta,
+            )
+
+    return result
 
 
 @router.get("/files/{file_id}/summary")
@@ -390,3 +558,223 @@ async def cancel_ai_edit_plan(
         ) from exc
 
     return DocumentEditCancelResponse(**result)
+
+
+@router.post(
+    "/projects/{project_id}/ai/conversations",
+    response_model=ConversationSummaryResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_conversation(
+    project_id: str,
+    data: ConversationCreateRequest,
+    user=Depends(get_current_user),
+):
+    """Create a new persistent AI Assistant conversation scoped to the user and project."""
+    try:
+        convo = await conversation_service.create_conversation(
+            project_id=project_id,
+            user_id=user.id,
+            title=data.title,
+            active_document_id=data.active_document_id,
+        )
+        return _serialize_conversation(convo)
+    except NotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=exc.detail) from exc
+    except ForbiddenError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=exc.detail) from exc
+
+
+@router.get(
+    "/projects/{project_id}/ai/conversations",
+    response_model=list[ConversationSummaryResponse],
+)
+async def list_conversations(
+    project_id: str,
+    limit: int = Query(50, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    user=Depends(get_current_user),
+):
+    """List persistent conversations belonging to the authenticated user in this project."""
+    try:
+        rows = await conversation_service.list_conversations(
+            project_id=project_id,
+            user_id=user.id,
+            limit=limit,
+            offset=offset,
+        )
+        return [_serialize_conversation(r) for r in rows]
+    except NotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=exc.detail) from exc
+    except ForbiddenError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=exc.detail) from exc
+
+
+@router.get(
+    "/projects/{project_id}/ai/conversations/{conversation_id}",
+    response_model=ConversationDetailResponse,
+)
+async def get_conversation(
+    project_id: str,
+    conversation_id: str,
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    user=Depends(get_current_user),
+):
+    """Retrieve a persistent conversation and its paginated messages."""
+    try:
+        convo, messages, total = await conversation_service.get_conversation_with_messages(
+            conversation_id=conversation_id,
+            project_id=project_id,
+            user_id=user.id,
+            limit=limit,
+            offset=offset,
+        )
+        return ConversationDetailResponse(
+            conversation=_serialize_conversation(convo),
+            messages=[_serialize_message(m) for m in messages],
+            total_messages=total,
+        )
+    except NotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=exc.detail) from exc
+    except ForbiddenError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=exc.detail) from exc
+
+
+@router.patch(
+    "/projects/{project_id}/ai/conversations/{conversation_id}",
+    response_model=ConversationSummaryResponse,
+)
+async def update_conversation(
+    project_id: str,
+    conversation_id: str,
+    data: ConversationUpdateRequest,
+    user=Depends(get_current_user),
+):
+    """Update a conversation title or synchronize its active document."""
+    try:
+        active_doc_arg = (
+            data.active_document_id
+            if "active_document_id" in data.model_fields_set
+            else _UNSET
+        )
+        convo = await conversation_service.update_conversation(
+            conversation_id=conversation_id,
+            project_id=project_id,
+            user_id=user.id,
+            title=data.title,
+            active_document_id=active_doc_arg,
+        )
+        return _serialize_conversation(convo)
+    except NotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=exc.detail) from exc
+    except ForbiddenError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=exc.detail) from exc
+
+
+@router.delete(
+    "/projects/{project_id}/ai/conversations/{conversation_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+async def delete_conversation(
+    project_id: str,
+    conversation_id: str,
+    user=Depends(get_current_user),
+):
+    """Delete an authorized conversation and cascade-delete its messages."""
+    try:
+        await conversation_service.delete_conversation(
+            conversation_id=conversation_id,
+            project_id=project_id,
+            user_id=user.id,
+        )
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
+    except NotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=exc.detail) from exc
+    except ForbiddenError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=exc.detail) from exc
+
+
+@router.post(
+    "/projects/{project_id}/ai/conversations/{conversation_id}/messages",
+    response_model=ConversationMessageSendResponse,
+)
+async def send_conversation_message(
+    project_id: str,
+    conversation_id: str,
+    data: ConversationMessageSendRequest,
+    user=Depends(get_current_user),
+):
+    """
+    Send a message within a persistent conversation.
+    Loads authoritative history and context from PostgreSQL and persists the
+    user/assistant turn only after successful completion.
+    """
+    try:
+        ctx = await conversation_service.load_understanding_context(
+            conversation_id=conversation_id,
+            project_id=project_id,
+            user_id=user.id,
+            override_document_id=data.document_id,
+            override_pending_plan_id=data.pending_plan_id,
+        )
+    except NotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=exc.detail) from exc
+    except ForbiddenError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=exc.detail) from exc
+
+    ai_resp, understanding = await _execute_ai_turn(
+        project_id=project_id,
+        org_id=ctx["organization_id"],
+        user=user,
+        question=data.question,
+        document_id=ctx["active_document_id"],
+        active_file_model=ctx["active_file_model"],
+        active_document_name=ctx["active_document_name"],
+        history=ctx["history"],
+        pending_plan_summary=ctx["pending_plan_summary"],
+        top_k=data.top_k,
+        search_mode=data.search_mode,
+        rerank=data.rerank,
+        max_context_chars=data.max_context_chars,
+        stream=False,
+    )
+
+    assistant_text = _extract_assistant_content(ai_resp)
+    if not assistant_text:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Assistant produced an empty response.",
+        )
+
+    edit_plan_id = ai_resp.proposed_edit.plan_id if ai_resp.proposed_edit else None
+    meta = {
+        "model": ai_resp.model,
+        "cached": ai_resp.cached,
+        "sources": ai_resp.sources,
+    }
+    if ai_resp.proposed_edit:
+        meta["document_name"] = ai_resp.proposed_edit.document_name
+        meta["warnings"] = list(ai_resp.proposed_edit.warnings or [])
+
+    user_msg, assistant_msg = await conversation_service.record_turn(
+        conversation=ctx["conversation"],
+        user_question=data.question,
+        assistant_content=assistant_text,
+        intent=ai_resp.intent,
+        document_id=ai_resp.document_id or ctx["active_document_id"],
+        active_document_name=ctx["active_document_name"],
+        referenced_document=understanding.referenced_document,
+        edit_plan_id=edit_plan_id,
+        section_references=understanding.section_references,
+        page_start=understanding.page_start,
+        page_end=understanding.page_end,
+        assistant_metadata=meta,
+    )
+
+    return ConversationMessageSendResponse(
+        conversation_id=str(ctx["conversation"].id),
+        user_message=_serialize_message(user_msg),
+        assistant_message=_serialize_message(assistant_msg),
+        response=ai_resp,
+    )

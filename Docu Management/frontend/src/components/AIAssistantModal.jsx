@@ -1,7 +1,33 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { aiService, sanitizeConversationHistory } from "../services/aiService";
 import { errorMessage } from "../utils/error";
 import { EditProposalCard } from "../features/files/components/EditProposalCard";
+
+function mapServerMessages(serverMessages = []) {
+    return serverMessages.map((m) => {
+        const meta = m.metadata || {};
+        const proposedEdit = m.proposed_edit || null;
+        return {
+            id: m.id,
+            role: m.role,
+            text: m.content || "",
+            intent: m.intent || null,
+            cached: meta.cached ?? null,
+            model: meta.model ?? null,
+            sources: meta.sources || [],
+            proposedEdit,
+            editState: proposedEdit
+                ? {
+                      status: proposedEdit.status || "PENDING",
+                      submittingAction: null,
+                      error: "",
+                      refreshWarning: "",
+                      result: null,
+                  }
+                : null,
+        };
+    });
+}
 
 export function AIAssistantPanel({
     projectId,
@@ -13,6 +39,10 @@ export function AIAssistantPanel({
     const [question, setQuestion] = useState("");
     const [loading, setLoading] = useState(false);
     const [messages, setMessages] = useState([]);
+    const [conversations, setConversations] = useState([]);
+    const [activeConversationId, setActiveConversationId] = useState(null);
+    const [loadingConversations, setLoadingConversations] = useState(false);
+    const [conversationError, setConversationError] = useState("");
     const messagesEndRef = useRef(null);
     const inFlightPlansRef = useRef(new Set());
 
@@ -20,26 +50,176 @@ export function AIAssistantPanel({
         messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
     }, [messages, loading]);
 
+    const storageKey = projectId ? `ai_active_convo_${projectId}` : null;
+
+    const loadConversationMessages = useCallback(
+        async (convoId) => {
+            if (!projectId || !convoId) {
+                setMessages([]);
+                return;
+            }
+            setLoadingConversations(true);
+            setConversationError("");
+            try {
+                const detail = await aiService.getConversation(projectId, convoId);
+                setMessages(mapServerMessages(detail?.messages || []));
+                setActiveConversationId(convoId);
+                if (storageKey) {
+                    localStorage.setItem(storageKey, convoId);
+                }
+            } catch (err) {
+                setConversationError(errorMessage(err));
+                setActiveConversationId(null);
+                setMessages([]);
+                if (storageKey) {
+                    localStorage.removeItem(storageKey);
+                }
+            } finally {
+                setLoadingConversations(false);
+            }
+        },
+        [projectId, storageKey]
+    );
+
+    useEffect(() => {
+        if (!projectId) return;
+        let cancelled = false;
+
+        async function initConversations() {
+            setLoadingConversations(true);
+            setConversationError("");
+            try {
+                const list = await aiService.listConversations(projectId);
+                if (cancelled) return;
+                const rows = Array.isArray(list) ? list : [];
+                setConversations(rows);
+
+                const savedId = storageKey ? localStorage.getItem(storageKey) : null;
+                const targetId =
+                    (savedId && rows.some((c) => c.id === savedId) && savedId) ||
+                    (rows[0]?.id ?? null);
+
+                if (targetId) {
+                    const detail = await aiService.getConversation(projectId, targetId);
+                    if (cancelled) return;
+                    setActiveConversationId(targetId);
+                    setMessages(mapServerMessages(detail?.messages || []));
+                    if (storageKey) {
+                        localStorage.setItem(storageKey, targetId);
+                    }
+                } else {
+                    setActiveConversationId(null);
+                    setMessages([]);
+                }
+            } catch (err) {
+                if (!cancelled) {
+                    setConversationError(errorMessage(err));
+                }
+            } finally {
+                if (!cancelled) {
+                    setLoadingConversations(false);
+                }
+            }
+        }
+
+        void initConversations();
+        return () => {
+            cancelled = true;
+        };
+    }, [projectId, storageKey]);
+
+    useEffect(() => {
+        if (!projectId || !activeConversationId) return;
+        void aiService
+            .updateConversation(projectId, activeConversationId, {
+                activeDocumentId: documentId || null,
+            })
+            .catch(() => {});
+    }, [projectId, activeConversationId, documentId]);
+
+    const handleNewConversation = async () => {
+        if (!projectId || loading || loadingConversations) return;
+        setConversationError("");
+        try {
+            const created = await aiService.createConversation(projectId, {
+                activeDocumentId: documentId || null,
+            });
+            setConversations((prev) => [created, ...prev]);
+            setActiveConversationId(created.id);
+            setMessages([]);
+            if (storageKey) {
+                localStorage.setItem(storageKey, created.id);
+            }
+        } catch (err) {
+            setConversationError(errorMessage(err));
+        }
+    };
+
+    const handleDeleteConversation = async () => {
+        if (!projectId || !activeConversationId || loading || loadingConversations) return;
+        const deletingId = activeConversationId;
+        setConversationError("");
+        try {
+            await aiService.deleteConversation(projectId, deletingId);
+            const remaining = conversations.filter((c) => c.id !== deletingId);
+            setConversations(remaining);
+            const nextId = remaining[0]?.id ?? null;
+            if (nextId) {
+                await loadConversationMessages(nextId);
+            } else {
+                setActiveConversationId(null);
+                setMessages([]);
+                if (storageKey) {
+                    localStorage.removeItem(storageKey);
+                }
+            }
+        } catch (err) {
+            setConversationError(errorMessage(err));
+        }
+    };
+
     const handleAsk = async () => {
         const q = question.trim();
-        if (!q || loading) return;
+        if (!q || loading || !projectId) return;
 
         const recentHistory = sanitizeConversationHistory(messages);
         setQuestion("");
+        setConversationError("");
         setMessages((prev) => [...prev, { role: "user", text: q }]);
         setLoading(true);
 
         try {
-            const res = await aiService.ask(projectId, {
+            let convoId = activeConversationId;
+            if (!convoId) {
+                const created = await aiService.createConversation(projectId, {
+                    activeDocumentId: documentId || null,
+                });
+                convoId = created.id;
+                setConversations((prev) => [created, ...prev]);
+                setActiveConversationId(convoId);
+                if (storageKey) {
+                    localStorage.setItem(storageKey, convoId);
+                }
+            }
+
+            const sent = await aiService.sendConversationMessage(projectId, convoId, {
                 question: q,
                 documentId,
-                history: recentHistory,
             });
+            const res = sent?.response || {};
+            const assistantMsg = sent?.assistant_message;
+
             setMessages((prev) => [
-                ...prev,
+                ...prev.slice(0, -1),
                 {
+                    id: sent?.user_message?.id,
+                    role: "user",
+                    text: q,
+                },
+                {
+                    id: assistantMsg?.id,
                     role: "assistant",
-                    text: res.summary || res.answer || "",
+                    text: res.summary || res.answer || assistantMsg?.content || "",
                     intent: res.intent,
                     cached: res.cached,
                     model: res.model,
@@ -56,14 +236,25 @@ export function AIAssistantPanel({
                         : null,
                 },
             ]);
+
+            setConversations((prev) =>
+                prev.map((c) =>
+                    c.id === convoId && c.title === "New conversation"
+                        ? { ...c, title: q.slice(0, 80) }
+                        : c
+                )
+            );
         } catch (err) {
+            // Remove optimistic user turn and restore input so retrying never duplicates messages
             setMessages((prev) => [
-                ...prev,
+                ...prev.slice(0, -1),
                 {
                     role: "assistant",
                     error: errorMessage(err),
                 },
             ]);
+            setQuestion(q);
+            void recentHistory;
         } finally {
             setLoading(false);
         }
@@ -160,30 +351,87 @@ export function AIAssistantPanel({
             <div
                 style={{
                     display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
+                    flexDirection: "column",
+                    gap: "8px",
                     paddingBottom: "12px",
                     borderBottom: "1px solid #e5e7eb",
                 }}
             >
-                <div>
-                    <h3 style={{ margin: 0, fontSize: "15px", fontWeight: 600, color: "#111827" }}>
-                        AI Document Assistant
-                    </h3>
-                    {documentName && (
-                        <p style={{ margin: "2px 0 0", fontSize: "12px", color: "#6b7280" }}>
-                            {documentName}
-                        </p>
+                <div
+                    style={{
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                    }}
+                >
+                    <div>
+                        <h3 style={{ margin: 0, fontSize: "15px", fontWeight: 600, color: "#111827" }}>
+                            AI Document Assistant
+                        </h3>
+                        {documentName && (
+                            <p style={{ margin: "2px 0 0", fontSize: "12px", color: "#6b7280" }}>
+                                {documentName}
+                            </p>
+                        )}
+                    </div>
+                    {onClose && (
+                        <button
+                            type="button"
+                            onClick={onClose}
+                            className="secondary-button compact"
+                        >
+                            Close
+                        </button>
                     )}
                 </div>
-                {onClose && (
+
+                <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                    <select
+                        aria-label="Conversation"
+                        value={activeConversationId || ""}
+                        onChange={(e) => void loadConversationMessages(e.target.value)}
+                        disabled={loadingConversations || loading}
+                        style={{
+                            flex: 1,
+                            minWidth: 0,
+                            padding: "5px 8px",
+                            borderRadius: "6px",
+                            border: "1px solid #cbd5e1",
+                            fontSize: "12.5px",
+                            background: "#ffffff",
+                        }}
+                    >
+                        {conversations.length === 0 ? (
+                            <option value="">New conversation</option>
+                        ) : (
+                            conversations.map((c) => (
+                                <option key={c.id} value={c.id}>
+                                    {c.title || "Untitled conversation"}
+                                </option>
+                            ))
+                        )}
+                    </select>
                     <button
                         type="button"
-                        onClick={onClose}
+                        onClick={() => void handleNewConversation()}
+                        disabled={loading || loadingConversations}
                         className="secondary-button compact"
                     >
-                        Close
+                        New
                     </button>
+                    {activeConversationId && (
+                        <button
+                            type="button"
+                            onClick={() => void handleDeleteConversation()}
+                            disabled={loading || loadingConversations}
+                            className="secondary-button compact"
+                        >
+                            Delete
+                        </button>
+                    )}
+                </div>
+                {conversationError && (
+                    <div style={{ fontSize: "12px", color: "#991b1b" }}>{conversationError}</div>
                 )}
             </div>
 

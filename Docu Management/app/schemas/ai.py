@@ -71,6 +71,10 @@ class AIAssistantAskRequest(BaseModel):
         default=None,
         description="Optional active pending edit plan ID from current session.",
     )
+    conversation_id: Optional[str] = Field(
+        default=None,
+        description="Optional persistent conversation ID for server-side history and context.",
+    )
 
 
 class AIAssistantAskResponse(BaseModel):
@@ -106,3 +110,68 @@ class DocumentEditCancelResponse(BaseModel):
     file_id: str
     source_version: int
     message: str
+
+
+class ConversationCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    title: Optional[str] = Field(default=None, max_length=120)
+    active_document_id: Optional[str] = None
+
+
+class ConversationUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    title: Optional[str] = Field(default=None, max_length=120)
+    active_document_id: Optional[str] = None
+
+
+class ConversationSummaryResponse(BaseModel):
+    id: str
+    project_id: str
+    organization_id: str
+    active_document_id: Optional[str] = None
+    active_document_name: Optional[str] = None
+    title: str
+    rolling_summary: Optional[str] = None
+    context_state: dict[str, Any] = Field(default_factory=dict)
+    created_at: datetime
+    updated_at: datetime
+
+
+class ChatMessageResponse(BaseModel):
+    id: str
+    conversation_id: str
+    role: str
+    content: str
+    intent: Optional[str] = None
+    document_id: Optional[str] = None
+    edit_plan_id: Optional[str] = None
+    proposed_edit: Optional[ProposedEditPlan] = None
+    metadata: dict[str, Any] = Field(default_factory=dict)
+    created_at: datetime
+
+
+class ConversationDetailResponse(BaseModel):
+    conversation: ConversationSummaryResponse
+    messages: list[ChatMessageResponse] = Field(default_factory=list)
+    total_messages: int = 0
+
+
+class ConversationMessageSendRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    question: str = Field(..., min_length=1, description="User question or summary/edit request.")
+    document_id: Optional[str] = None
+    top_k: int = Field(5, ge=1, le=20)
+    search_mode: str = Field("hybrid", pattern="^(hybrid|vector|text)$")
+    rerank: bool = True
+    max_context_chars: int = Field(12000, ge=500, le=50000)
+    pending_plan_id: Optional[str] = None
+
+
+class ConversationMessageSendResponse(BaseModel):
+    conversation_id: str
+    user_message: ChatMessageResponse
+    assistant_message: ChatMessageResponse
+    response: AIAssistantAskResponse

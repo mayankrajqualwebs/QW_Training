@@ -82,11 +82,16 @@ test("aiService sanitizes bounded conversation history and excludes unsafe roles
     assert.ok(sanitized.every((m) => m.role === "user" || m.role === "assistant"));
 });
 
-test("AIAssistantPanel captures recentHistory before appending the current user message", () => {
+test("AIAssistantPanel wires persistent conversations and prevents duplicate turns on failure", () => {
     const src = fs.readFileSync(
         path.join(frontendRoot, "src/components/AIAssistantModal.jsx"),
         "utf8"
     );
-    assert.match(src, /const recentHistory = sanitizeConversationHistory\(messages\);/);
-    assert.match(src, /history:\s*recentHistory/);
+    assert.match(src, /listConversations/);
+    assert.match(src, /createConversation/);
+    assert.match(src, /getConversation/);
+    assert.match(src, /deleteConversation/);
+    assert.match(src, /sendConversationMessage/);
+    assert.match(src, /mapServerMessages/);
+    assert.match(src, /prev\.slice\(0,\s*-1\)/);
 });
