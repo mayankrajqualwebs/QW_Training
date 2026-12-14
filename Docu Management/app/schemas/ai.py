@@ -5,7 +5,7 @@ Pydantic request/response models for the production AI Assistant endpoints.
 """
 
 from datetime import datetime
-from typing import Any, Optional
+from typing import Any, Literal, Optional
 from pydantic import BaseModel, ConfigDict, Field
 
 
@@ -42,6 +42,15 @@ class ProposedEditPlan(BaseModel):
     expires_at: datetime
 
 
+class ConversationTurn(BaseModel):
+    """Validated conversation turn for transient follow-up context."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    role: Literal["user", "assistant"]
+    content: str = Field(..., min_length=1, max_length=2000)
+
+
 class AIAssistantAskRequest(BaseModel):
     question: str = Field(..., min_length=1, description="User question or summary/edit request.")
     document_id: Optional[str] = Field(
@@ -53,8 +62,9 @@ class AIAssistantAskRequest(BaseModel):
     rerank: bool = True
     max_context_chars: int = Field(12000, ge=500, le=50000)
     stream: bool = Field(False, description="Stream RAG answer tokens via Server-Sent Events.")
-    history: list[dict[str, str]] = Field(
+    history: list[ConversationTurn] = Field(
         default_factory=list,
+        max_length=20,
         description="Optional recent session turns for follow-up context resolution.",
     )
     pending_plan_id: Optional[str] = Field(

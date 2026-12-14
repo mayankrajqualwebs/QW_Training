@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { aiService } from "../services/aiService";
+import { aiService, sanitizeConversationHistory } from "../services/aiService";
 import { errorMessage } from "../utils/error";
 import { EditProposalCard } from "../features/files/components/EditProposalCard";
 
@@ -24,6 +24,7 @@ export function AIAssistantPanel({
         const q = question.trim();
         if (!q || loading) return;
 
+        const recentHistory = sanitizeConversationHistory(messages);
         setQuestion("");
         setMessages((prev) => [...prev, { role: "user", text: q }]);
         setLoading(true);
@@ -32,6 +33,7 @@ export function AIAssistantPanel({
             const res = await aiService.ask(projectId, {
                 question: q,
                 documentId,
+                history: recentHistory,
             });
             setMessages((prev) => [
                 ...prev,

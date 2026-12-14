@@ -6,6 +6,7 @@ and full-document Map-Reduce summarization.
 """
 
 import asyncio
+from datetime import datetime, timezone
 import json
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
@@ -45,6 +46,66 @@ def _get_field(record, *names):
     return None
 
 
+def _ensure_utc(dt: datetime) -> datetime:
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
+
+
+async def _resolve_pending_plan_summary(
+    *,
+    plan_id: str,
+    project_id: str,
+    org_id: str,
+    user_id: str,
+) -> dict:
+    """
+    Resolve and authorize a PENDING edit plan for conversational context only.
+    Never exposes another user's plan or document metadata and never authorizes execution.
+    """
+    clean_plan_id = str(plan_id).strip()
+    if not clean_plan_id:
+        raise NotFoundError("Pending edit plan not found")
+
+    plan = await document_edit_execution_service.edit_plan_repo.get_plan_by_id(clean_plan_id)
+    if not plan:
+        raise NotFoundError("Pending edit plan not found")
+
+    # Enforce user ownership, organization scope, and project scope without leaking existence.
+    if (
+        str(getattr(plan, "userId", "")) != str(user_id)
+        or str(getattr(plan, "projectId", "")) != str(project_id)
+        or str(getattr(plan, "organizationId", "")) != str(org_id)
+    ):
+        raise NotFoundError("Pending edit plan not found")
+
+    status_val = getattr(plan.status, "value", plan.status)
+    if status_val != "PENDING":
+        raise ConflictError("Pending edit plan is no longer active.")
+
+    now = datetime.now(timezone.utc)
+    if _ensure_utc(plan.expiresAt) <= now:
+        raise ConflictError("Pending edit plan has expired.")
+
+    try:
+        file_model = await file_controller.service._get_file_and_check_access(
+            str(plan.fileId), user_id
+        )
+    except (NotFoundError, ForbiddenError) as exc:
+        raise NotFoundError("Pending edit plan not found") from exc
+
+    if str(getattr(file_model, "projectId", "")) != str(project_id):
+        raise NotFoundError("Pending edit plan not found")
+
+    payload = dict(getattr(plan, "editPayload", None) or {})
+    return {
+        "document_name": getattr(file_model, "name", "") or "",
+        "source_version": int(getattr(plan, "sourceVersion", 1)),
+        "replacements": dict(payload.get("replacements") or {}),
+        "status": "PENDING",
+    }
+
+
 @router.post(
     "/projects/{project_id}/ai/ask",
     response_model=AIAssistantAskResponse,
@@ -71,10 +132,21 @@ async def ask_ai_assistant(
                 data.document_id, user.id
             )
             active_document_name = active_file_model.name
+
+        pending_plan_summary = None
+        if data.pending_plan_id is not None:
+            pending_plan_summary = await _resolve_pending_plan_summary(
+                plan_id=data.pending_plan_id,
+                project_id=project_id,
+                org_id=org_id,
+                user_id=user.id,
+            )
     except NotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=exc.detail) from exc
     except ForbiddenError as exc:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=exc.detail) from exc
+    except ConflictError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=exc.detail) from exc
 
     understanding = await asyncio.to_thread(
         understand_request,
@@ -82,6 +154,7 @@ async def ask_ai_assistant(
         document_id=data.document_id,
         active_document_name=active_document_name,
         history=data.history,
+        pending_plan_summary=pending_plan_summary,
     )
 
     if understanding.execution_mode == "clarify" or understanding.intent == "clarification":

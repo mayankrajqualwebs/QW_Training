@@ -11,11 +11,11 @@ from __future__ import annotations
 import logging
 import os
 import re
-from typing import Any, Literal, Optional
+from typing import Any, Literal, Optional, Sequence
 
 from pydantic import BaseModel, Field
 
-from app.schemas.ai import ParsedEditInstruction, ReplacementPair
+from app.schemas.ai import ConversationTurn, ParsedEditInstruction, ReplacementPair
 from app.services.ai.gemini_service import gemini_service
 from app.services.document_edit_proposal_service import DocumentEditProposalService
 from app.services.summarization.intent_router import _classify_intent_deterministically
@@ -104,7 +104,7 @@ def _evaluate_deterministic_fast_path(
     *,
     question: str,
     document_id: str | None = None,
-    history: list[dict[str, str]] | None = None,
+    history: Sequence[ConversationTurn | dict[str, str]] | None = None,
     active_document_name: str | None = None,
 ) -> tuple[FastPathOutcome, UnderstandingResult | None]:
     """
@@ -230,7 +230,7 @@ def _understand_with_gemini(
     question: str,
     document_id: str | None = None,
     active_document_name: str | None = None,
-    history: list[dict[str, str]] | None = None,
+    history: Sequence[ConversationTurn | dict[str, str]] | None = None,
     pending_plan_summary: dict[str, Any] | None = None,
 ) -> UnderstandingResult:
     """Single structured Gemini understanding call combining intent, context, and edit extraction."""
@@ -247,10 +247,17 @@ def _understand_with_gemini(
 
     history_lines = []
     for item in (history or [])[-6:]:
-        role = str(item.get("role", "user")).upper()
-        content = str(item.get("content", "")).strip()[:400]
+        if isinstance(item, dict):
+            raw_role = str(item.get("role", "")).strip().lower()
+            raw_content = item.get("content", "")
+        else:
+            raw_role = str(getattr(item, "role", "")).strip().lower()
+            raw_content = getattr(item, "content", "")
+        if raw_role not in ("user", "assistant"):
+            continue
+        content = str(raw_content).strip()[:400]
         if content:
-            history_lines.append(f"{role}: {content}")
+            history_lines.append(f"{raw_role.upper()}: {content}")
     history_block = "\n".join(history_lines) if history_lines else "None"
 
     pending_block = (
@@ -367,7 +374,7 @@ def understand_request(
     question: str,
     document_id: str | None = None,
     active_document_name: str | None = None,
-    history: list[dict[str, str]] | None = None,
+    history: Sequence[ConversationTurn | dict[str, str]] | None = None,
     pending_plan_summary: dict[str, Any] | None = None,
 ) -> UnderstandingResult:
     """
