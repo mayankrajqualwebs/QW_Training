@@ -4,15 +4,49 @@ AI Assistant Schemas
 Pydantic request/response models for the production AI Assistant endpoints.
 """
 
+from datetime import datetime
 from typing import Any, Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class ReplacementPair(BaseModel):
+    old_text: str = Field(..., min_length=1, description="Exact source text to replace.")
+    new_text: str = Field(..., description="Replacement text.")
+
+
+class ParsedEditInstruction(BaseModel):
+    """Structured output returned by Gemini for natural-language PDF edit interpretation."""
+
+    replacements: list[ReplacementPair] = Field(default_factory=list)
+    page_start: Optional[int] = Field(default=None, ge=1)
+    page_end: Optional[int] = Field(default=None, ge=1)
+    needs_clarification: bool = False
+    clarification_message: Optional[str] = None
+
+
+class ProposedEditPlan(BaseModel):
+    """Read-only edit proposal returned by the chatbot (no permanent writes yet)."""
+
+    plan_id: str
+    file_id: str
+    document_name: str
+    source_version: int
+    replacements: dict[str, str]
+    use_regex: bool = False
+    whole_span: bool = False
+    pages: Optional[tuple[int, int]] = None
+    expected_replacements: int
+    affected_pages: list[int] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+    status: str = "PENDING"
+    expires_at: datetime
 
 
 class AIAssistantAskRequest(BaseModel):
-    question: str = Field(..., min_length=1, description="User question or summary request.")
+    question: str = Field(..., min_length=1, description="User question or summary/edit request.")
     document_id: Optional[str] = Field(
         None,
-        description="Optional active document ID to scope search or trigger full-document summary.",
+        description="Optional active document ID to scope search, summary, or edit planning.",
     )
     top_k: int = Field(5, ge=1, le=20)
     search_mode: str = Field("hybrid", pattern="^(hybrid|vector|text)$")
@@ -33,4 +67,24 @@ class AIAssistantAskResponse(BaseModel):
     summary_type: Optional[str] = None
     cached: Optional[bool] = None
     source_chunks: Optional[int] = None
+    # Edit proposal fields
+    proposed_edit: Optional[ProposedEditPlan] = None
     metadata: dict[str, Any] = Field(default_factory=dict)
+
+
+class DocumentEditPlanActionRequest(BaseModel):
+    """Strictly accepts only plan_id for confirmation or cancellation."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    plan_id: str = Field(..., min_length=1, description="Server-issued DocumentEditPlan ID.")
+
+
+class DocumentEditCancelResponse(BaseModel):
+    """Response returned when a PENDING edit plan is cancelled."""
+
+    plan_id: str
+    status: str
+    file_id: str
+    source_version: int
+    message: str

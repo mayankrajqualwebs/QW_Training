@@ -18,6 +18,7 @@ frontend/
 │   ├── assets/                     # Static assets (hero.png, react.svg, vite.svg)
 │   │
 │   ├── components/                 # Globally shared, reusable UI components
+│   │   ├── AIAssistantModal.jsx
 │   │   ├── Alert/
 │   │   │   ├── Alert.jsx
 │   │   │   └── index.js
@@ -40,6 +41,10 @@ frontend/
 │   │   └── index.js
 │   │
 │   ├── features/                   # Feature-specific modules
+│   │   ├── activity/
+│   │   │   └── components/
+│   │   │       └── RecentActivity.jsx
+│   │   │
 │   │   ├── analytics/
 │   │   │   ├── components/
 │   │   │   │   ├── AnalyticsChart.jsx
@@ -102,6 +107,8 @@ frontend/
 │   │   └── index.js
 │   │
 │   ├── services/                   # Modular API clients and backend services
+│   │   ├── adminService.js         # Admin APIs
+│   │   ├── aiService.js            # AI assistant & summarization APIs
 │   │   ├── analyticsService.js     # Analytics summary API
 │   │   ├── api.js                  # Axios instances, token storage, interceptors
 │   │   ├── apiKeyService.js        # API key listing, generation, and revocation
@@ -159,6 +166,7 @@ Docu Management/
     │
     ├── controllers/
     │   ├── __init__.py
+    │   ├── admin_controller.py
     │   ├── analytics_controller.py
     │   ├── api_key_controller.py
     │   ├── auth_controller.py
@@ -226,6 +234,7 @@ frontend/
 │   ├── assets/                     # Static assets (hero.png, react.svg, vite.svg)
 │   │
 │   ├── components/                 # Globally shared, reusable UI components
+│   │   ├── AIAssistantModal.jsx
 │   │   ├── Alert/
 │   │   │   ├── Alert.jsx
 │   │   │   └── index.js
@@ -248,6 +257,10 @@ frontend/
 │   │   └── index.js
 │   │
 │   ├── features/                   # Feature-specific modules
+│   │   ├── activity/
+│   │   │   └── components/
+│   │   │       └── RecentActivity.jsx
+│   │   │
 │   │   ├── analytics/
 │   │   │   ├── components/
 │   │   │   │   ├── AnalyticsChart.jsx
@@ -294,17 +307,26 @@ frontend/
 │   │   └── index.js
 │   │
 │   ├── layouts/                    # Shared layouts and shell components
+│   │   ├── AdminLayout.jsx         # Admin console shell layout
 │   │   ├── MainLayout.jsx          # App shell, alerts, welcome banner, modal host, footer
 │   │   ├── SelectionBar.jsx        # Organization and project selector bar
 │   │   ├── Sidebar.jsx             # Nav links with dynamic counters, org switcher, user info
 │   │   ├── Topbar.jsx              # Breadcrumbs and workspace status indicator
+│   │   ├── UserLayout.jsx          # User workspace shell layout
 │   │   └── index.js
 │   │
 │   ├── pages/                      # Route-level page components
+│   │   ├── AdminApiKeysPage.jsx    # Admin API key management
+│   │   ├── AdminDocumentsPage.jsx  # Admin document management
+│   │   ├── AdminMonitoringPage.jsx # Admin API monitoring
+│   │   ├── AdminOverviewPage.jsx   # Admin overview dashboard
+│   │   ├── AdminProjectsPage.jsx   # Admin organization & project management
+│   │   ├── AdminUsersPage.jsx      # Admin user management
 │   │   ├── AnalyticsPage.jsx       # Telemetry, area chart, and HTTP status cards
 │   │   ├── ApiKeysPage.jsx         # Key management, search filter tabs, revoke actions
-│   │   ├── FilesPage.jsx           # Document management, file table, S3 upload trigger
+│   │   ├── FilesPage.jsx           # Document management, file table, S3 upload, preview & AI chat
 │   │   ├── OverviewPage.jsx        # Metrics grid, traffic chart, recent keys, tester
+│   │   ├── PlaceholderPage.jsx     # Placeholder route view
 │   │   ├── ProjectsPage.jsx        # Projects table and creation trigger
 │   │   ├── SettingsPage.jsx        # Account, organization, cheatsheet, workspace actions
 │   │   └── index.js
@@ -315,6 +337,8 @@ frontend/
 │   │   └── index.js
 │   │
 │   ├── services/                   # Modular API clients and backend services
+│   │   ├── adminService.js         # Admin APIs
+│   │   ├── aiService.js            # AI assistant & summarization APIs
 │   │   ├── analyticsService.js     # Analytics summary API
 │   │   ├── api.js                  # Axios instances, token storage, interceptors
 │   │   ├── apiKeyService.js        # API key listing, generation, and revocation
@@ -372,14 +396,19 @@ Docu Management/
     │   │   └── __init__.py
     │   ├── routers/
     │   │   ├── __init__.py
+    │   │   ├── admin.py
+    │   │   ├── ai.py
     │   │   ├── analytics.py
     │   │   ├── api_keys.py
     │   │   ├── auth.py
     │   │   ├── files.py
     │   │   ├── health.py
     │   │   ├── organizations.py
+    │   │   ├── pdf_edit.py
+    │   │   ├── pipeline_debug.py
     │   │   ├── projects.py
-    │   │   └── usage.py
+    │   │   ├── usage.py
+    │   │   └── user_api_keys.py
     │   ├── services/
     │   │   └── __init__.py
     │   ├── __init__.py
@@ -393,6 +422,7 @@ Docu Management/
     │
     ├── controllers/
     │   ├── __init__.py
+    │   ├── admin_controller.py
     │   ├── analytics_controller.py
     │   ├── api_key_controller.py
     │   ├── auth_controller.py
@@ -409,14 +439,23 @@ Docu Management/
     │   ├── config.py
     │   ├── dependencies.py
     │   ├── rate_limiter.py
+    │   ├── secret_delivery.py
     │   └── security.py
     │
     ├── db/
     │   ├── __init__.py
     │   └── client.py
     │
+    ├── integrations/
+    │   └── pdf_modifier/
+    │       ├── __init__.py
+    │       ├── adapter.py
+    │       ├── exceptions.py
+    │       └── validator.py
+    │
     ├── repositories/
     │   ├── __init__.py
+    │   ├── admin_repository.py
     │   ├── api_key_repository.py
     │   ├── file_repository.py
     │   ├── health_repository.py
@@ -425,19 +464,57 @@ Docu Management/
     │   ├── project_repository.py
     │   ├── refresh_token_repository.py
     │   ├── request_log_repository.py
+    │   ├── summary_repository.py
     │   └── user_repository.py
     │
     ├── schemas/
     │   ├── __init__.py
+    │   ├── admin.py
+    │   ├── ai.py
     │   ├── analytics.py
     │   ├── api_key.py
     │   ├── auth.py
     │   ├── file.py
     │   ├── organization.py
-    │   └── project.py
+    │   ├── pdf_edit.py
+    │   ├── project.py
+    │   ├── summarization.py
+    │   └── user_api_key.py
     │
     ├── services/
+    │   ├── ai/
+    │   │   └── schemas.py
+    │   ├── documents/
+    │   │   ├── __init__.py
+    │   │   ├── answer_generation.py
+    │   │   ├── chunking.py
+    │   │   ├── cleaning.py
+    │   │   ├── context_builder.py
+    │   │   ├── embedding.py
+    │   │   ├── embedding_config.py
+    │   │   ├── enrichment.py
+    │   │   ├── extraction.py
+    │   │   ├── metadata.py
+    │   │   ├── ocr.py
+    │   │   ├── parsing.py
+    │   │   ├── pipeline_runner.py
+    │   │   ├── preview.py
+    │   │   ├── reranking.py
+    │   │   ├── schemas.py
+    │   │   ├── search.py
+    │   │   ├── storage.py
+    │   │   └── sufficiency_evaluator.py
+    │   ├── summarization/
+    │   │   ├── __init__.py
+    │   │   ├── intent_router.py
+    │   │   ├── summary_batcher.py
+    │   │   ├── summary_map.py
+    │   │   ├── summary_reduce.py
+    │   │   ├── summary_service.py
+    │   │   └── summary_synthesis.py
     │   ├── __init__.py
+    │   ├── admin_service.py
+    │   ├── ai_orchestrator.py
     │   ├── analytics_service.py
     │   ├── api_key_service.py
     │   ├── auth_service.py
@@ -445,9 +522,11 @@ Docu Management/
     │   ├── file_service.py
     │   ├── health_service.py
     │   ├── organization_service.py
+    │   ├── pdf_edit_service.py
     │   ├── project_service.py
     │   ├── storage_service.py
-    │   └── usage_service.py
+    │   ├── usage_service.py
+    │   └── user_api_key_service.py
     │
     ├── __init__.py
     └── main.py

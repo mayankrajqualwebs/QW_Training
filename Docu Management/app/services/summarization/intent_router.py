@@ -27,7 +27,29 @@ from app.services.documents.search import search_similar_chunks
 
 logger = logging.getLogger(__name__)
 
-IntentType = Literal["rag", "document_summary"]
+IntentType = Literal["rag", "document_summary", "document_edit"]
+
+
+# ---------------------------------------------------------------------
+# 0. Deterministic document-edit patterns
+# ---------------------------------------------------------------------
+
+_INFORMATIONAL_QUESTION_PREFIX_REGEX = re.compile(
+    r"^\s*(?:what|how|why|when|where|who|which|whose|whom|does|do|did|is|are|was|were|explain|summarize|describe|tell\s+me)\b",
+    re.IGNORECASE,
+)
+
+_DOCUMENT_EDIT_PATTERNS = [
+    r"(?:^|\b(?:please|can\s+you|could\s+you|would\s+you)\s+)(?:replace|swap|substitute)\s+.+?\s+(?:with|for|to|by)\s+.+",
+    r"(?:^|\b(?:please|can\s+you|could\s+you|would\s+you)\s+)(?:change|update|modify|edit)\s+.+?\s+(?:to|into|with)\s+.+",
+    r"\binstead\s+of\s+.+?\b(?:put|use|set|write|insert|replace(?:\s+with)?)\b.+",
+    r"(?:^|\b(?:please|can\s+you|could\s+you|would\s+you)\s+)(?:put|use|set|insert)\s+.+?\s+instead\s+of\s+.+",
+]
+
+_DOCUMENT_EDIT_REGEX = re.compile(
+    "|".join(_DOCUMENT_EDIT_PATTERNS),
+    re.IGNORECASE,
+)
 
 
 # ---------------------------------------------------------------------
@@ -161,6 +183,16 @@ _NATURAL_GLOBAL_SUMMARY_PATTERNS = [
     r"(?:this|the)\s+(?:document|file|policy)\b",
 ]
 
+_DEICTIC_GLOBAL_SUMMARY_PATTERNS = [
+    r"\b(?:give\s+me\s+|provide\s+)?(?:a\s+|an\s+|the\s+)?(?:full\s+|complete\s+|brief\s+|quick\s+|detailed\s+)?(?:summary|overview)\s+(?:of|for|on|about)\s+(?:this|it)\s*(?:[.!?]+|$)",
+    r"\b(?:summariz(?:e|ing)|explain)\s+(?:this|it)\s*(?:[.!?]+|$)",
+]
+
+_DEICTIC_GLOBAL_REGEX = re.compile(
+    "|".join(_DEICTIC_GLOBAL_SUMMARY_PATTERNS),
+    re.IGNORECASE,
+)
+
 _EXPLICIT_GLOBAL_REGEX = re.compile(
     "|".join(_EXPLICIT_GLOBAL_SUMMARY_PATTERNS),
     re.IGNORECASE,
@@ -204,9 +236,21 @@ def _classify_intent_deterministically(
     if not clean_q:
         return "rag", "empty_query", 1.0
 
-    # Specific page, chapter, section, table, etc. takes precedence.
+    # Explicit edit commands (must precede location scope so "on page 1" stays document_edit).
+    if (
+        not _INFORMATIONAL_QUESTION_PREFIX_REGEX.match(clean_q)
+        and _DOCUMENT_EDIT_REGEX.search(clean_q)
+    ):
+        return "document_edit", "explicit_document_edit", 0.96
+
+    # Specific page, chapter, section, table, etc. takes precedence for Q&A.
     if _LOCATION_SCOPE_REGEX.search(clean_q):
         return "rag", "location_scope", 0.98
+
+    # Bare deictic whole-document requests ("overview of this", "summarize this")
+    # must precede topic_scope so "this"/"it" is not treated as a topic noun.
+    if _DEICTIC_GLOBAL_REGEX.search(clean_q):
+        return "document_summary", "explicit_global_summary", 0.95
 
     # A focused topic should remain RAG, even if the question uses
     # broad wording such as "everything" or "important".
@@ -244,7 +288,8 @@ def route_user_intent(
     """
 
     if not document_id or not str(document_id).strip():
-        return "rag"
+        intent, _, _ = _classify_intent_deterministically(question)
+        return intent if intent == "document_edit" else "rag"
 
     intent, _, _ = _classify_intent_deterministically(question)
 
@@ -283,9 +328,14 @@ Classify the user's request into exactly one intent:
    The user wants an overall understanding, overview, or summary
    of the ENTIRE document.
 
-2. rag
+2. document_edit
+   The user is instructing the system to modify, replace, change,
+   put/use values instead of placeholders, or update text inside a document.
+
+3. rag
    The user wants information about a particular topic, rule, fact,
-   amount, person, department, process, requirement, or document location.
+   amount, person, department, process, requirement, or document location
+   (including questions ABOUT editing or what an edit section contains).
 
 IMPORTANT CLASSIFICATION RULES:
 
@@ -347,14 +397,13 @@ Return ONLY valid JSON:
         intent_value = parsed.get("intent")
         confidence = float(parsed.get("confidence", 0.0))
 
-        if intent_value not in ("rag", "document_summary"):
+        if intent_value not in ("rag", "document_summary", "document_edit"):
             return "rag", 0.5
 
         confidence = max(0.0, min(1.0, confidence))
 
-        # Require high confidence before selecting the summary pipeline.
-        # A low-confidence summary classification falls back to RAG.
-        if intent_value == "document_summary" and confidence < 0.80:
+        # Require high confidence before selecting summary or document_edit.
+        if intent_value in ("document_summary", "document_edit") and confidence < 0.80:
             return "rag", confidence
 
         return intent_value, confidence
@@ -396,14 +445,6 @@ def route_intent_with_retrieval(
     Stage 2 handles context sufficiency and retrieval escalation.
     """
 
-    if not document_id or not str(document_id).strip():
-        return IntentRoutingResult(
-            intent="rag",
-            decision_source="no_document",
-            confidence=1.0,
-            initial_chunks=[],
-        )
-
     clean_q = (question or "").strip()
 
     if not clean_q:
@@ -430,6 +471,23 @@ def route_intent_with_retrieval(
         decision_source,
         confidence,
     )
+
+    # Document edit commands can run document resolution even without active document_id.
+    if intent == "document_edit":
+        return IntentRoutingResult(
+            intent="document_edit",
+            decision_source=decision_source,
+            confidence=confidence,
+            initial_chunks=[],
+        )
+
+    if not document_id or not str(document_id).strip():
+        return IntentRoutingResult(
+            intent="rag",
+            decision_source="no_document",
+            confidence=1.0,
+            initial_chunks=[],
+        )
 
     # Step 3: Whole-document summary does not need initial RAG retrieval.
     if intent == "document_summary":
