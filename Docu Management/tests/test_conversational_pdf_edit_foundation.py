@@ -421,6 +421,11 @@ def test_ai_ask_endpoint_returns_edit_proposal_without_mutating(
         "_get_project_and_check_access",
         AsyncMock(return_value=(project, SimpleNamespace(role="OWNER"))),
     )
+    monkeypatch.setattr(
+        file_controller.service,
+        "_get_file_and_check_access",
+        AsyncMock(return_value=SimpleNamespace(id="file-1", name="paper.pdf")),
+    )
 
     proposal_mock = AsyncMock(
         return_value={
@@ -450,7 +455,7 @@ def test_ai_ask_endpoint_returns_edit_proposal_without_mutating(
 
     res = client.post(
         "/projects/proj-1/ai/ask",
-        json={"question": "Replace Old with New on page 1", "document_id": "file-1"},
+        json={"question": "[Old] instead of this put New", "document_id": "file-1"},
     )
     assert res.status_code == 200, res.text
     body = res.json()

@@ -21,6 +21,7 @@ from app.schemas.ai import (
 )
 from app.schemas.pdf_edit import PDFReplaceTextResponse
 from app.schemas.summarization import SummaryRequest
+from app.services.ai.understanding import understand_request
 from app.services.ai_orchestrator import finalize_rag_answer, orchestrate_ai_request
 from app.services.document_edit_execution_service import document_edit_execution_service
 from app.services.document_edit_proposal_service import document_edit_proposal_service
@@ -28,7 +29,6 @@ from app.services.documents.answer_generation import generate_grounded_answer_st
 from app.services.documents.pipeline_runner import run_s3_document_pipeline_async
 from app.services.documents.storage import get_document_status
 from app.services.exceptions import ConflictError, ForbiddenError, NotFoundError, ValidationError
-from app.services.summarization.intent_router import route_intent_with_retrieval
 from app.services.summarization.summary_service import summarize_document
 
 router = APIRouter(tags=["AI Assistant"])
@@ -58,25 +58,58 @@ async def ask_ai_assistant(
     Authenticated AI Assistant endpoint.
     Automatically routes between full-document summarization and 2-stage RAG.
     """
-    project, _ = await file_controller.service._get_project_and_check_access(
-        project_id, user.id
-    )
-    org_id = str(project.organizationId)
+    try:
+        project, _ = await file_controller.service._get_project_and_check_access(
+            project_id, user.id
+        )
+        org_id = str(project.organizationId)
 
-    # Check edit intent before RAG/summarization orchestration so edit commands
-    # never run RAG retrieval and instead produce a validated, non-mutating plan.
-    preliminary_routing = await asyncio.to_thread(
-        route_intent_with_retrieval,
+        active_file_model = None
+        active_document_name = None
+        if data.document_id:
+            active_file_model = await file_controller.service._get_file_and_check_access(
+                data.document_id, user.id
+            )
+            active_document_name = active_file_model.name
+    except NotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=exc.detail) from exc
+    except ForbiddenError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=exc.detail) from exc
+
+    understanding = await asyncio.to_thread(
+        understand_request,
         question=data.question,
-        document_id=None,
+        document_id=data.document_id,
+        active_document_name=active_document_name,
+        history=data.history,
     )
-    if preliminary_routing.intent == "document_edit":
+
+    if understanding.execution_mode == "clarify" or understanding.intent == "clarification":
+        return AIAssistantAskResponse(
+            intent="clarification",
+            model=understanding.model,
+            document_id=data.document_id,
+            answer=(
+                understanding.clarification_question
+                or "Could you please clarify what you would like me to do?"
+            ),
+            metadata={
+                "decision_source": understanding.decision_source,
+                "action": understanding.action,
+                "ambiguity_reason": understanding.ambiguity_reason,
+            },
+        )
+
+    if understanding.intent == "document_edit":
         try:
             return await document_edit_proposal_service.create_edit_proposal(
                 question=data.question,
                 project_id=project_id,
                 user=user,
                 document_id=data.document_id,
+                pre_parsed_instruction=understanding.to_parsed_edit_instruction(),
+                pre_parsed_model=understanding.model,
+                referenced_document=understanding.referenced_document,
             )
         except NotFoundError as exc:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=exc.detail) from exc
@@ -89,34 +122,32 @@ async def ask_ai_assistant(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=exc.detail
             ) from exc
 
-    if data.document_id:
-        file_model = await file_controller.service._get_file_and_check_access(
-            data.document_id, user.id
-        )
-        file_id_val = str(file_model.id)
+    if active_file_model is not None:
+        file_id_val = str(active_file_model.id)
         # Auto-ingest if the file was uploaded before pipeline integration or failed earlier
         doc_status = await asyncio.to_thread(get_document_status, file_id_val)
         if doc_status is None or doc_status.get("status") != "READY":
             s3_key = (
-                getattr(file_model, "objectKey", None)
-                or getattr(file_model, "s3Key", None)
-                or getattr(file_model, "s3_key", None)
+                getattr(active_file_model, "objectKey", None)
+                or getattr(active_file_model, "s3Key", None)
+                or getattr(active_file_model, "s3_key", None)
             )
             if s3_key:
                 await run_s3_document_pipeline_async(
                     file_id=file_id_val,
                     s3_key=s3_key,
-                    file_name=file_model.name,
+                    file_name=active_file_model.name,
                     organization_id=org_id,
                     project_id=project_id,
-                    content_type=getattr(file_model, "contentType", None),
-                    original_name=getattr(file_model, "originalName", None),
+                    content_type=getattr(active_file_model, "contentType", None),
+                    original_name=getattr(active_file_model, "originalName", None),
                 )
 
+    effective_question = understanding.resolved_query or data.question
     try:
         orch = await asyncio.to_thread(
             orchestrate_ai_request,
-            question=data.question,
+            question=effective_question,
             project_id=project_id,
             organization_id=org_id,
             document_id=data.document_id,
@@ -124,6 +155,8 @@ async def ask_ai_assistant(
             search_mode=data.search_mode,
             rerank=data.rerank,
             max_context_chars=data.max_context_chars,
+            precomputed_intent=understanding.intent,
+            precomputed_decision_source=understanding.decision_source,
         )
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))

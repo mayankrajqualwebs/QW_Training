@@ -95,6 +95,7 @@ _TOPIC_SCOPE_PATTERNS = [
     r"\beverything\s+about\s+\w+",
     r"\bdetails?\s+about\s+\w+",
     r"\binformation\s+about\s+\w+",
+    r"\bwhat\s+does\s+(?:this|the)\s+(?:document|file|policy|pdf|docx|doc)\s+(?:say|state|mention)\s+about\b",
     r"\brules?\s+about\s+\w+",
     r"\brequirements?\s+for\s+\w+",
     r"\babout\s+accommodation\b",

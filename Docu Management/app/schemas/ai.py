@@ -53,6 +53,14 @@ class AIAssistantAskRequest(BaseModel):
     rerank: bool = True
     max_context_chars: int = Field(12000, ge=500, le=50000)
     stream: bool = Field(False, description="Stream RAG answer tokens via Server-Sent Events.")
+    history: list[dict[str, str]] = Field(
+        default_factory=list,
+        description="Optional recent session turns for follow-up context resolution.",
+    )
+    pending_plan_id: Optional[str] = Field(
+        default=None,
+        description="Optional active pending edit plan ID from current session.",
+    )
 
 
 class AIAssistantAskResponse(BaseModel):

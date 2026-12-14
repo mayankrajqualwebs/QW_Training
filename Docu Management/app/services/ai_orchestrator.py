@@ -92,6 +92,8 @@ def orchestrate_ai_request(
     search_mode: str = "hybrid",
     rerank: bool = True,
     max_context_chars: int = 12000,
+    precomputed_intent: str | None = None,
+    precomputed_decision_source: str | None = None,
 ) -> dict[str, Any]:
     """
     Execute the two-stage AI Assistant orchestration:
@@ -103,25 +105,47 @@ def orchestrate_ai_request(
     `rag_context` (for SSE streaming).
     """
     # -------------------------------------------------------------------------
-    # Stage 1: Intent Routing
+    # Stage 1: Intent Routing (skip re-classification if already understood)
     # -------------------------------------------------------------------------
-    routing = route_intent_with_retrieval(
-        question=question,
-        document_id=document_id,
-        organization_id=organization_id,
-        project_id=project_id,
-        top_k=top_k,
-        search_mode=search_mode,
-        rerank=rerank,
-    )
-    logger.info(
-        "intent_detected intent=%s source=%s confidence=%.2f",
-        routing.intent,
-        routing.decision_source,
-        routing.confidence,
-    )
+    if precomputed_intent in ("rag", "document_summary"):
+        routing_intent = precomputed_intent
+        routing_source = precomputed_decision_source or "understanding_engine"
+        initial_chunks: list[dict[str, Any]] = []
+        if routing_intent == "rag" and document_id:
+            initial_chunks = search_similar_chunks(
+                query=question,
+                top_k=top_k,
+                document_id=document_id,
+                organization_id=organization_id,
+                project_id=project_id,
+                search_mode=search_mode,
+                rerank=rerank,
+            ) or []
+        logger.info(
+            "intent_precomputed intent=%s source=%s",
+            routing_intent,
+            routing_source,
+        )
+    else:
+        routing = route_intent_with_retrieval(
+            question=question,
+            document_id=document_id,
+            organization_id=organization_id,
+            project_id=project_id,
+            top_k=top_k,
+            search_mode=search_mode,
+            rerank=rerank,
+        )
+        routing_intent = routing.intent
+        initial_chunks = routing.initial_chunks
+        logger.info(
+            "intent_detected intent=%s source=%s confidence=%.2f",
+            routing.intent,
+            routing.decision_source,
+            routing.confidence,
+        )
 
-    if routing.intent == "document_summary":
+    if routing_intent == "document_summary":
         summary_res = summarize_document(
             SummaryRequest(
                 document_id=document_id or "",
@@ -151,7 +175,7 @@ def orchestrate_ai_request(
     # -------------------------------------------------------------------------
     # Stage 2: Retain Stage 1 Chunks & Evaluate Sufficiency
     # -------------------------------------------------------------------------
-    chunks = routing.initial_chunks
+    chunks = initial_chunks
 
     if not chunks and document_id is None:
         chunks = search_similar_chunks(
@@ -167,7 +191,7 @@ def orchestrate_ai_request(
     logger.info(
         "embedding_search_completed chunks_found=%d reused_from_stage1=%s",
         len(chunks),
-        bool(routing.initial_chunks),
+        bool(initial_chunks),
     )
 
     eval_result = evaluate_context_sufficiency(

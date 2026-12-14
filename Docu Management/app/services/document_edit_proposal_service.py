@@ -286,6 +286,9 @@ class DocumentEditProposalService:
         project_id: str,
         user,
         document_id: Optional[str] = None,
+        pre_parsed_instruction: Optional[ParsedEditInstruction] = None,
+        pre_parsed_model: Optional[str] = None,
+        referenced_document: Optional[str] = None,
     ) -> AIAssistantAskResponse:
         """
         Resolve target PDF, parse structured replacement instruction, execute read-only
@@ -296,8 +299,9 @@ class DocumentEditProposalService:
         )
         self.file_service._check_upload_permission(membership)
 
+        resolve_hint = f"{question} {referenced_document}" if referenced_document else question
         file_model, doc_clarification = await self._resolve_target_pdf(
-            question=question,
+            question=resolve_hint,
             project_id=project_id,
             user_id=user.id,
             document_id=document_id,
@@ -310,15 +314,19 @@ class DocumentEditProposalService:
                 metadata={"stage": "document_resolution", "plan_created": False},
             )
 
-        deterministic = self._try_parse_edit_deterministically(question)
-        if deterministic is not None:
-            parsed, model_name = deterministic, "deterministic"
+        if pre_parsed_instruction is not None:
+            parsed = pre_parsed_instruction
+            model_name = pre_parsed_model or "understanding_engine"
         else:
-            parsed, model_name = await asyncio.to_thread(
-                self._parse_edit_instruction_with_gemini,
-                question,
-                file_model.name,
-            )
+            deterministic = self._try_parse_edit_deterministically(question)
+            if deterministic is not None:
+                parsed, model_name = deterministic, "deterministic"
+            else:
+                parsed, model_name = await asyncio.to_thread(
+                    self._parse_edit_instruction_with_gemini,
+                    question,
+                    file_model.name,
+                )
         replacements, pages, validation_error = self._build_validated_replacements(parsed)
         if validation_error:
             return AIAssistantAskResponse(
