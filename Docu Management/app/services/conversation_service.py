@@ -200,6 +200,11 @@ class ConversationService:
         next_doc_id = _UNSET
         context_state = dict(getattr(convo, "contextState", None) or {})
         if active_document_id is not _UNSET:
+            prev_doc_id = context_state.get("active_document_id")
+            if str(active_document_id or "") != str(prev_doc_id or ""):
+                context_state.pop("section_references", None)
+                context_state.pop("page_references", None)
+                context_state.pop("last_referenced_document", None)
             if active_document_id:
                 file_model = await self.file_service._get_file_and_check_access(
                     active_document_id, user_id
@@ -294,6 +299,15 @@ class ConversationService:
             user_id=user_id,
         )
         context_state = dict(getattr(convo, "contextState", None) or {})
+        if (
+            override_document_id
+            and context_state.get("active_document_id")
+            and str(override_document_id) != str(context_state.get("active_document_id"))
+        ):
+            # Prevent stale section/page references from a previous document leaking into the new document
+            context_state.pop("section_references", None)
+            context_state.pop("page_references", None)
+            context_state.pop("last_referenced_document", None)
 
         effective_doc_id = override_document_id or getattr(convo, "activeDocumentId", None)
         active_file_model = None
@@ -324,6 +338,7 @@ class ConversationService:
                     "content": f"[Earlier conversation summary (untrusted context)]: {rolling_summary}",
                 }
             )
+        previous_sources: list[dict[str, Any]] = []
         for row in recent_rows:
             role = str(getattr(row, "role", "user")).lower()
             if role not in ("user", "assistant"):
@@ -331,6 +346,12 @@ class ConversationService:
             content = str(getattr(row, "content", "")).strip()
             if content:
                 history.append({"role": role, "content": content})
+                if role == "assistant":
+                    row_meta = getattr(row, "metadata", None) or {}
+                    if isinstance(row_meta, dict) and isinstance(row_meta.get("sources"), list):
+                        previous_sources = [
+                            dict(s) for s in row_meta["sources"] if isinstance(s, dict)
+                        ]
 
         candidate_plan_id = override_pending_plan_id or context_state.get("pending_edit_plan_id")
         pending_plan_summary = await self.resolve_pending_plan_summary(
@@ -347,6 +368,7 @@ class ConversationService:
             "active_document_id": str(active_file_model.id) if active_file_model else None,
             "active_document_name": active_document_name,
             "history": history,
+            "previous_sources": previous_sources,
             "pending_plan_summary": pending_plan_summary,
             "context_state": context_state,
         }
@@ -366,71 +388,95 @@ class ConversationService:
         page_start: Optional[int] = None,
         page_end: Optional[int] = None,
         assistant_metadata: Optional[dict[str, Any]] = None,
+        entities: Optional[list[str]] = None,
+        follow_up_type: Optional[str] = None,
+        proposed_replacements: Optional[dict[str, str]] = None,
+        version_number: Optional[int] = None,
     ) -> tuple[Any, Any]:
         """
-        Persist user and assistant messages together after a successful response,
-        update structured contextState, and compact older turns if needed.
+        Persist user and assistant messages, structured contextState, and rolling
+        compaction atomically inside a single database transaction.
         """
         convo_id = str(conversation.id)
-        user_msg = await self.conversation_repo.append_message(
-            conversation_id=convo_id,
-            role="user",
-            content=user_question,
-            document_id=document_id,
-        )
-        assistant_msg = await self.conversation_repo.append_message(
-            conversation_id=convo_id,
-            role="assistant",
-            content=assistant_content,
-            intent=intent,
-            document_id=document_id,
-            edit_plan_id=edit_plan_id,
-            metadata=assistant_metadata,
-        )
-
         context_state = dict(getattr(conversation, "contextState", None) or {})
         if document_id:
+            if (
+                context_state.get("active_document_id")
+                and str(document_id) != str(context_state.get("active_document_id"))
+            ):
+                context_state.pop("section_references", None)
+                context_state.pop("page_references", None)
+                context_state.pop("last_referenced_document", None)
             context_state["active_document_id"] = document_id
         if active_document_name:
-            context_state["active_document_name"] = active_document_name
+            context_state["active_document_name"] = str(active_document_name)[:200]
         if referenced_document:
-            context_state["last_referenced_document"] = referenced_document
+            context_state["last_referenced_document"] = str(referenced_document)[:200]
         if intent:
-            context_state["last_intent"] = intent
+            context_state["last_intent"] = str(intent)[:40]
+        if follow_up_type:
+            context_state["last_follow_up_type"] = str(follow_up_type)[:40]
         if edit_plan_id:
             context_state["pending_edit_plan_id"] = edit_plan_id
+            context_state["last_edit_status"] = "PROPOSED"
+        if proposed_replacements:
+            context_state["last_proposed_replacements"] = {
+                str(k)[:200]: str(v)[:200]
+                for k, v in list(proposed_replacements.items())[:10]
+                if str(k).strip()
+            }
+        if entities:
+            context_state["last_entities"] = [
+                str(e).strip()[:80] for e in entities[:10] if str(e).strip()
+            ]
         if section_references:
-            context_state["section_references"] = list(section_references)[:10]
+            context_state["section_references"] = [
+                str(s).strip()[:120] for s in section_references[:5] if str(s).strip()
+            ]
         if page_start is not None or page_end is not None:
             context_state["page_references"] = {
                 "page_start": page_start,
                 "page_end": page_end,
             }
+        if version_number is not None and int(version_number) >= 1:
+            context_state["last_version_number"] = int(version_number)
 
         next_title = _UNSET
         if getattr(conversation, "title", "") == "New conversation":
             next_title = _derive_title_from_text(user_question)
 
-        next_summary = _UNSET
-        total_count = await self.conversation_repo.count_messages(convo_id)
-        if total_count > ROLLING_SUMMARY_TRIGGER_COUNT:
-            older_count = total_count - RECENT_VERBATIM_LIMIT
-            if older_count > 0:
-                older_msgs = await self.conversation_repo.list_messages(
-                    conversation_id=convo_id,
-                    limit=older_count,
-                    offset=0,
-                )
-                next_summary = _build_deterministic_rolling_summary(older_msgs)
-
-        await self.conversation_repo.update_conversation(
-            convo_id,
+        return await self.conversation_repo.record_turn_atomic(
+            conversation_id=convo_id,
+            user_question=user_question,
+            assistant_content=assistant_content,
+            intent=intent,
+            document_id=document_id,
+            edit_plan_id=edit_plan_id,
+            assistant_metadata=assistant_metadata,
             title=next_title,
             active_document_id=document_id if document_id else _UNSET,
-            rolling_summary=next_summary,
             context_state=context_state,
+            recent_verbatim_limit=RECENT_VERBATIM_LIMIT,
+            rolling_summary_trigger_count=ROLLING_SUMMARY_TRIGGER_COUNT,
+            summary_builder=_build_deterministic_rolling_summary,
         )
-        return user_msg, assistant_msg
+
+    async def clear_pending_edit_plan_reference(
+        self,
+        *,
+        plan_id: str,
+        user_id: str,
+        project_id: str,
+        new_status: Optional[str] = None,
+        executed_version: Optional[int] = None,
+    ) -> int:
+        return await self.conversation_repo.clear_pending_edit_plan_reference(
+            plan_id=str(plan_id),
+            user_id=str(user_id),
+            project_id=str(project_id),
+            new_status=new_status,
+            executed_version=executed_version,
+        )
 
 
 conversation_service = ConversationService()

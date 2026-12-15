@@ -287,29 +287,22 @@ def test_simulated_page_refresh_restores_history_active_doc_and_pending_plan(
 
     appended = []
 
-    async def fake_append(**kwargs):
+    async def fake_record_turn_atomic(**kwargs):
         appended.append(kwargs)
-        return _make_msg(
-            msg_id=f"msg-{len(appended)}",
-            role=kwargs["role"],
-            content=kwargs["content"],
-            intent=kwargs.get("intent"),
+        return (
+            _make_msg(msg_id="msg-1", role="user", content=kwargs["user_question"]),
+            _make_msg(
+                msg_id="msg-2",
+                role="assistant",
+                content=kwargs["assistant_content"],
+                intent=kwargs.get("intent"),
+            ),
         )
 
     monkeypatch.setattr(
         conversation_service.conversation_repo,
-        "append_message",
-        AsyncMock(side_effect=fake_append),
-    )
-    monkeypatch.setattr(
-        conversation_service.conversation_repo,
-        "count_messages",
-        AsyncMock(return_value=4),
-    )
-    monkeypatch.setattr(
-        conversation_service.conversation_repo,
-        "update_conversation",
-        AsyncMock(return_value=convo),
+        "record_turn_atomic",
+        AsyncMock(side_effect=fake_record_turn_atomic),
     )
 
     # Follow-up sent after simulated refresh (no client history or document_id needed)
@@ -327,9 +320,9 @@ def test_simulated_page_refresh_restores_history_active_doc_and_pending_plan(
         "replacements": {"Old Co": "New Co"},
         "status": "PENDING",
     }
-    assert len(appended) == 2
-    assert appended[0]["role"] == "user"
-    assert appended[1]["role"] == "assistant"
+    assert len(appended) == 1
+    assert appended[0]["user_question"] == "What about that pending edit?"
+    assert appended[0]["intent"] == "clarification"
 
 
 @pytest.mark.asyncio
@@ -337,15 +330,9 @@ async def test_rolling_summary_compacts_older_turns_without_gemini():
     file_service = MagicMock()
     repo = MagicMock()
     convo = _make_convo(title="New conversation")
-    repo.append_message = AsyncMock(side_effect=[_make_msg(msg_id="u1"), _make_msg(msg_id="a1")])
-    repo.count_messages = AsyncMock(return_value=ROLLING_SUMMARY_TRIGGER_COUNT + 2)
-    repo.list_messages = AsyncMock(
-        return_value=[
-            _make_msg(msg_id=f"m{i}", role="user" if i % 2 == 0 else "assistant", content=f"Turn {i}")
-            for i in range(12)
-        ]
+    repo.record_turn_atomic = AsyncMock(
+        return_value=(_make_msg(msg_id="u1"), _make_msg(msg_id="a1"))
     )
-    repo.update_conversation = AsyncMock(return_value=convo)
 
     svc = ConversationService(conversation_repo=repo, file_service=file_service)
     await svc.record_turn(
@@ -357,11 +344,17 @@ async def test_rolling_summary_compacts_older_turns_without_gemini():
         active_document_name="report.pdf",
     )
 
-    repo.update_conversation.assert_awaited_once()
-    call_kwargs = repo.update_conversation.call_args.kwargs
+    repo.record_turn_atomic.assert_awaited_once()
+    call_kwargs = repo.record_turn_atomic.call_args.kwargs
     assert call_kwargs["title"] == "Explain section 3"
-    assert "Turn 0" in call_kwargs["rolling_summary"]
     assert call_kwargs["context_state"]["last_intent"] == "rag"
+    summary_text = call_kwargs["summary_builder"](
+        [
+            _make_msg(msg_id=f"m{i}", role="user" if i % 2 == 0 else "assistant", content=f"Turn {i}")
+            for i in range(12)
+        ]
+    )
+    assert "Turn 0" in summary_text
 
 
 def test_legacy_ask_endpoint_remains_backward_compatible(
@@ -384,3 +377,200 @@ def test_legacy_ask_endpoint_remains_backward_compatible(
     )
     assert res.status_code == 200
     assert res.json()["intent"] == "clarification"
+
+
+@pytest.mark.asyncio
+async def test_record_turn_atomic_commits_together_and_rolls_back_on_second_insert_failure(
+    monkeypatch,
+):
+    from app.repositories.conversation_repository import ConversationRepository
+
+    committed_rows = []
+    staged_rows = []
+    convo_updates = []
+    tx_exit_args = []
+
+    class FakeTx:
+        def __init__(self, fail_second_insert: bool):
+            self.fail_second_insert = fail_second_insert
+            self.chatmessage = self
+            self.conversation = self
+            self._insert_calls = 0
+
+        async def create(self, data, include=None):
+            self._insert_calls += 1
+            if self.fail_second_insert and self._insert_calls == 2:
+                raise RuntimeError("Simulated DB failure on assistant message")
+            row = _make_msg(
+                msg_id=f"m-{self._insert_calls}",
+                role=data["role"],
+                content=data["content"],
+                intent=data.get("intent"),
+            )
+            staged_rows.append(row)
+            return row
+
+        async def count(self, where):
+            return len(staged_rows)
+
+        async def update(self, where, data, include=None):
+            convo_updates.append((where, data))
+            return _make_convo()
+
+    class FakeTxCtx:
+        def __init__(self, fail_second_insert: bool):
+            self.tx = FakeTx(fail_second_insert)
+
+        async def __aenter__(self):
+            staged_rows.clear()
+            return self.tx
+
+        async def __aexit__(self, exc_type, exc, tb):
+            tx_exit_args.append(exc_type)
+            if exc_type is None:
+                committed_rows.extend(staged_rows)
+            else:
+                staged_rows.clear()
+            return False
+
+    class FakePrisma:
+        def __init__(self, fail_second_insert: bool):
+            self.fail_second_insert = fail_second_insert
+            self.chatmessage = MagicMock(create=AsyncMock(side_effect=AssertionError("Must use tx")))
+            self.conversation = MagicMock(update=AsyncMock(side_effect=AssertionError("Must use tx")))
+
+        def tx(self):
+            return FakeTxCtx(self.fail_second_insert)
+
+    repo = ConversationRepository()
+
+    # 1. Failure-injection: second insert fails -> transaction rolls back completely
+    monkeypatch.setattr(
+        "app.repositories.conversation_repository.prisma",
+        FakePrisma(fail_second_insert=True),
+    )
+    with pytest.raises(RuntimeError, match="Simulated DB failure"):
+        await repo.record_turn_atomic(
+            conversation_id="conv-1",
+            user_question="Hello",
+            assistant_content="World",
+            intent="rag",
+        )
+    assert tx_exit_args[-1] is RuntimeError
+    assert committed_rows == []
+    assert convo_updates == []
+
+    # 2. Happy path: both messages + conversation update commit atomically inside tx
+    monkeypatch.setattr(
+        "app.repositories.conversation_repository.prisma",
+        FakePrisma(fail_second_insert=False),
+    )
+    u_msg, a_msg = await repo.record_turn_atomic(
+        conversation_id="conv-1",
+        user_question="Hello",
+        assistant_content="World",
+        intent="rag",
+        context_state={"last_intent": "rag"},
+    )
+    assert tx_exit_args[-1] is None
+    assert len(committed_rows) == 2
+    assert u_msg.content == "Hello"
+    assert a_msg.content == "World"
+    assert len(convo_updates) == 1
+
+
+def test_conversation_message_question_length_validation(
+    client, monkeypatch, restore_current_user_override
+):
+    from pydantic import ValidationError as PydanticValidationError
+    from app.schemas.ai import ConversationMessageSendRequest
+    from app.services.conversation_service import conversation_service
+
+    # Valid boundary (2000 chars)
+    ok = ConversationMessageSendRequest(question="a" * 2000)
+    assert len(ok.question) == 2000
+
+    # Empty rejected
+    with pytest.raises(PydanticValidationError):
+        ConversationMessageSendRequest(question="")
+
+    # >2000 rejected
+    with pytest.raises(PydanticValidationError):
+        ConversationMessageSendRequest(question="a" * 2001)
+
+    app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(
+        id="user-1", email="owner@example.com"
+    )
+    monkeypatch.setattr(
+        conversation_service,
+        "load_understanding_context",
+        AsyncMock(side_effect=AssertionError("Should fail schema validation first")),
+    )
+
+    r_empty = client.post(
+        "/projects/proj-1/ai/conversations/conv-1/messages",
+        json={"question": ""},
+    )
+    assert r_empty.status_code == 422
+
+    r_long = client.post(
+        "/projects/proj-1/ai/conversations/conv-1/messages",
+        json={"question": "x" * 2001},
+    )
+    assert r_long.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_clear_pending_edit_plan_reference_only_clears_matching_authorized_plan(
+    monkeypatch,
+):
+    from app.repositories.conversation_repository import ConversationRepository
+
+    updated_calls = []
+
+    class FakePrisma:
+        def __init__(self):
+            self.chatmessage = self
+            self.conversation = self
+
+        async def find_many(self, where, include=None):
+            return [
+                SimpleNamespace(
+                    conversation=_make_convo(
+                        convo_id="conv-match",
+                        user_id="user-1",
+                        project_id="proj-1",
+                        context_state={"pending_edit_plan_id": "plan-1", "last_intent": "document_edit"},
+                    )
+                ),
+                SimpleNamespace(
+                    conversation=_make_convo(
+                        convo_id="conv-other-plan",
+                        user_id="user-1",
+                        project_id="proj-1",
+                        context_state={"pending_edit_plan_id": "plan-2"},
+                    )
+                ),
+                SimpleNamespace(
+                    conversation=_make_convo(
+                        convo_id="conv-other-user",
+                        user_id="user-2",
+                        project_id="proj-1",
+                        context_state={"pending_edit_plan_id": "plan-1"},
+                    )
+                ),
+            ]
+
+        async def update(self, where, data):
+            updated_calls.append((where, data))
+            return _make_convo()
+
+    monkeypatch.setattr("app.repositories.conversation_repository.prisma", FakePrisma())
+    repo = ConversationRepository()
+    cleared = await repo.clear_pending_edit_plan_reference(
+        plan_id="plan-1", user_id="user-1", project_id="proj-1"
+    )
+    assert cleared == 1
+    assert len(updated_calls) == 1
+    assert updated_calls[0][0] == {"id": "conv-match"}
+

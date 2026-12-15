@@ -161,7 +161,7 @@ class ConversationDetailResponse(BaseModel):
 class ConversationMessageSendRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    question: str = Field(..., min_length=1, description="User question or summary/edit request.")
+    question: str = Field(..., min_length=1, max_length=2000, description="User question or summary/edit request.")
     document_id: Optional[str] = None
     top_k: int = Field(5, ge=1, le=20)
     search_mode: str = Field("hybrid", pattern="^(hybrid|vector|text)$")

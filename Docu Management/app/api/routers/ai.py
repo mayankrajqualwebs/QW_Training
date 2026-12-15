@@ -36,11 +36,19 @@ from app.services.ai_orchestrator import finalize_rag_answer, orchestrate_ai_req
 from app.services.conversation_service import conversation_service
 from app.services.document_edit_execution_service import document_edit_execution_service
 from app.services.document_edit_proposal_service import document_edit_proposal_service
-from app.services.documents.answer_generation import generate_grounded_answer_stream
+from app.services.documents.answer_generation import (
+    generate_grounded_answer_stream,
+    refine_previous_answer,
+)
+from app.services.documents.context_builder import build_rag_context
 from app.services.documents.pipeline_runner import run_s3_document_pipeline_async
 from app.services.documents.storage import get_document_status
 from app.services.exceptions import ConflictError, ForbiddenError, NotFoundError, ValidationError
-from app.services.summarization.summary_service import summarize_document
+from app.services.summarization.summary_service import (
+    refine_summary_text,
+    resolve_authoritative_sections,
+    summarize_document,
+)
 
 router = APIRouter(tags=["AI Assistant"])
 
@@ -186,6 +194,17 @@ def _extract_assistant_content(resp: AIAssistantAskResponse) -> str:
     return ""
 
 
+def _extract_last_assistant_answer(history) -> str | None:
+    for item in reversed(list(history or [])):
+        role = item.get("role") if isinstance(item, dict) else getattr(item, "role", None)
+        content = item.get("content") if isinstance(item, dict) else getattr(item, "content", None)
+        if str(role).lower() == "assistant" and isinstance(content, str):
+            clean = content.strip()
+            if clean and not clean.startswith("[Earlier conversation summary"):
+                return clean
+    return None
+
+
 async def _execute_ai_turn(
     *,
     project_id: str,
@@ -197,12 +216,19 @@ async def _execute_ai_turn(
     active_document_name: str | None,
     history,
     pending_plan_summary: dict | None,
+    context_state: dict | None = None,
+    previous_sources: list[dict] | None = None,
     top_k: int,
     search_mode: str,
     rerank: bool,
     max_context_chars: int,
     stream: bool,
 ):
+    current_version = (
+        int(getattr(active_file_model, "currentVersion"))
+        if active_file_model is not None and getattr(active_file_model, "currentVersion", None) is not None
+        else None
+    )
     understanding = await asyncio.to_thread(
         understand_request,
         question=question,
@@ -210,6 +236,8 @@ async def _execute_ai_turn(
         active_document_name=active_document_name,
         history=history,
         pending_plan_summary=pending_plan_summary,
+        context_state=context_state,
+        current_version=current_version,
     )
 
     if understanding.execution_mode == "clarify" or understanding.intent == "clarification":
@@ -226,6 +254,72 @@ async def _execute_ai_turn(
                     "decision_source": understanding.decision_source,
                     "action": understanding.action,
                     "ambiguity_reason": understanding.ambiguity_reason,
+                },
+            ),
+            understanding,
+        )
+
+    # Historical version retrieval safeguard: never silently substitute current version.
+    ver_ref = understanding.target_version_reference
+    if ver_ref is not None and (
+        ver_ref.kind == "previous"
+        or (
+            ver_ref.kind == "explicit"
+            and current_version is not None
+            and ver_ref.version_number is not None
+            and ver_ref.version_number < current_version
+        )
+    ):
+        return (
+            AIAssistantAskResponse(
+                intent="clarification",
+                model=understanding.model,
+                document_id=document_id,
+                answer=(
+                    "Historical version retrieval is not yet supported. "
+                    "Previous file versions are preserved in FileVersion/S3, but chunk "
+                    f"extraction and AI indexing currently cover only the latest version (Version {current_version})."
+                ),
+                metadata={
+                    "decision_source": understanding.decision_source,
+                    "follow_up_type": "version_query",
+                    "ambiguity_reason": "historical_version_deferred",
+                },
+            ),
+            understanding,
+        )
+
+    # Answer refinement: use previous assistant answer without rerunning RAG.
+    if understanding.follow_up_type == "refine_answer" and not stream:
+        prev_answer = _extract_last_assistant_answer(history)
+        if not prev_answer:
+            return (
+                AIAssistantAskResponse(
+                    intent="clarification",
+                    model=understanding.model,
+                    document_id=document_id,
+                    answer="There is no previous answer in this conversation to refine. Please ask a question first.",
+                    metadata={"ambiguity_reason": "no_previous_answer"},
+                ),
+                understanding,
+            )
+        refined = await asyncio.to_thread(
+            refine_previous_answer,
+            instruction=question,
+            previous_answer=prev_answer,
+            previous_sources=previous_sources,
+        )
+        return (
+            AIAssistantAskResponse(
+                intent="rag",
+                model=refined["model"],
+                document_id=document_id,
+                answer=refined["answer"],
+                sources=refined["sources"],
+                metadata={
+                    "follow_up_type": "refine_answer",
+                    "decision_source": understanding.decision_source,
+                    "rag_skipped": True,
                 },
             ),
             understanding,
@@ -273,6 +367,110 @@ async def _execute_ai_turn(
                     content_type=getattr(active_file_model, "contentType", None),
                     original_name=getattr(active_file_model, "originalName", None),
                 )
+
+    # Summary refinement: reuse valid cached summary for current version, then refine (never return unrefined cache).
+    if understanding.intent == "document_summary" and understanding.follow_up_type == "refine_summary" and document_id:
+        base_summary = await asyncio.to_thread(
+            summarize_document,
+            SummaryRequest(
+                document_id=document_id,
+                organization_id=org_id,
+                project_id=project_id,
+                document_version=current_version or 1,
+            ),
+        )
+        refined_summary = await asyncio.to_thread(
+            refine_summary_text,
+            base_summary=base_summary,
+            instruction=question,
+        )
+        return (
+            AIAssistantAskResponse(
+                intent="document_summary",
+                model=refined_summary.model,
+                document_id=refined_summary.document_id,
+                summary=refined_summary.summary,
+                summary_type=refined_summary.summary_type,
+                cached=False,
+                source_chunks=refined_summary.source_chunks,
+                metadata=refined_summary.metadata,
+            ),
+            understanding,
+        )
+
+    # Authoritative section resolution: validate section_references against stored document structure.
+    if (
+        document_id
+        and understanding.intent == "rag"
+        and not stream
+        and (
+            understanding.follow_up_type == "section_reference"
+            or understanding.section_references
+        )
+    ):
+        requested_sections = (
+            understanding.section_references
+            or list((context_state or {}).get("section_references") or [])
+        )
+        if requested_sections:
+            sec_res = await asyncio.to_thread(
+                resolve_authoritative_sections,
+                document_id=document_id,
+                organization_id=org_id,
+                project_id=project_id,
+                requested_sections=requested_sections,
+            )
+            if sec_res.get("ambiguous"):
+                opts = ", ".join(sec_res.get("matched_sections") or [])
+                return (
+                    AIAssistantAskResponse(
+                        intent="clarification",
+                        model=understanding.model,
+                        document_id=document_id,
+                        answer=(
+                            f"Multiple sections in '{sec_res['document_name']}' match your request: "
+                            f"{opts}. Which section did you mean?"
+                        ),
+                        metadata={
+                            "ambiguity_reason": "ambiguous_section_match",
+                            "matched_sections": sec_res.get("matched_sections") or [],
+                        },
+                    ),
+                    understanding,
+                )
+            if not sec_res["matched_chunks"]:
+                avail = ", ".join(sec_res["available_sections"][:8]) or "none detected"
+                return (
+                    AIAssistantAskResponse(
+                        intent="clarification",
+                        model=understanding.model,
+                        document_id=document_id,
+                        answer=(
+                            f"I could not find a section matching {', '.join(requested_sections)} "
+                            f"in '{sec_res['document_name']}'. Available sections: {avail}."
+                        ),
+                        metadata={
+                            "ambiguity_reason": "section_not_found",
+                            "available_sections": sec_res["available_sections"],
+                        },
+                    ),
+                    understanding,
+                )
+            sec_rag_ctx = build_rag_context(
+                sec_res["matched_chunks"],
+                max_context_chars=max_context_chars,
+            )
+            sec_resp = await asyncio.to_thread(
+                finalize_rag_answer,
+                understanding.resolved_query or question,
+                sec_rag_ctx,
+            )
+            sec_resp.metadata = {
+                **(sec_resp.metadata or {}),
+                "matched_sections": sec_res["matched_sections"],
+                "follow_up_type": "section_reference",
+            }
+            return sec_resp, understanding
 
     effective_question = understanding.resolved_query or question
     try:
@@ -344,6 +542,8 @@ async def ask_ai_assistant(
             effective_document_id = ctx["active_document_id"]
             effective_history = ctx["history"]
             pending_plan_summary = ctx["pending_plan_summary"]
+            context_state = ctx["context_state"]
+            previous_sources = ctx.get("previous_sources") or []
         else:
             project, _ = await file_controller.service._get_project_and_check_access(
                 project_id, user.id
@@ -368,6 +568,8 @@ async def ask_ai_assistant(
                 )
             effective_document_id = data.document_id
             effective_history = data.history
+            context_state = None
+            previous_sources = []
     except NotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=exc.detail) from exc
     except ForbiddenError as exc:
@@ -385,6 +587,8 @@ async def ask_ai_assistant(
         active_document_name=active_document_name,
         history=effective_history,
         pending_plan_summary=pending_plan_summary,
+        context_state=context_state,
+        previous_sources=previous_sources,
         top_k=data.top_k,
         search_mode=data.search_mode,
         rerank=data.rerank,
@@ -417,6 +621,14 @@ async def ask_ai_assistant(
                 page_start=understanding.page_start,
                 page_end=understanding.page_end,
                 assistant_metadata=meta,
+                entities=understanding.entities,
+                follow_up_type=understanding.follow_up_type,
+                proposed_replacements=result.proposed_edit.replacements if result.proposed_edit else None,
+                version_number=(
+                    result.proposed_edit.source_version
+                    if result.proposed_edit
+                    else getattr(active_file_model, "currentVersion", None)
+                ),
             )
 
     return result
@@ -516,6 +728,17 @@ async def confirm_ai_edit_plan(
         )
         reprocess_queued = True
 
+    try:
+        await conversation_service.clear_pending_edit_plan_reference(
+            plan_id=data.plan_id,
+            user_id=user.id,
+            project_id=project_id,
+            new_status="EXECUTED",
+            executed_version=result.get("new_version_number"),
+        )
+    except Exception:
+        pass
+
     return PDFReplaceTextResponse(
         file_id=result["file_id"],
         project_id=result["project_id"],
@@ -556,6 +779,16 @@ async def cancel_ai_edit_plan(
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=exc.detail
         ) from exc
+
+    try:
+        await conversation_service.clear_pending_edit_plan_reference(
+            plan_id=data.plan_id,
+            user_id=user.id,
+            project_id=project_id,
+            new_status="CANCELLED",
+        )
+    except Exception:
+        pass
 
     return DocumentEditCancelResponse(**result)
 
@@ -733,6 +966,8 @@ async def send_conversation_message(
         active_document_name=ctx["active_document_name"],
         history=ctx["history"],
         pending_plan_summary=ctx["pending_plan_summary"],
+        context_state=ctx["context_state"],
+        previous_sources=ctx.get("previous_sources") or [],
         top_k=data.top_k,
         search_mode=data.search_mode,
         rerank=data.rerank,
@@ -770,6 +1005,14 @@ async def send_conversation_message(
         page_start=understanding.page_start,
         page_end=understanding.page_end,
         assistant_metadata=meta,
+        entities=understanding.entities,
+        follow_up_type=understanding.follow_up_type,
+        proposed_replacements=ai_resp.proposed_edit.replacements if ai_resp.proposed_edit else None,
+        version_number=(
+            ai_resp.proposed_edit.source_version
+            if ai_resp.proposed_edit
+            else getattr(ctx["active_file_model"], "currentVersion", None)
+        ),
     )
 
     return ConversationMessageSendResponse(

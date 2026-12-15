@@ -3,6 +3,33 @@ import { aiService, sanitizeConversationHistory } from "../services/aiService";
 import { errorMessage } from "../utils/error";
 import { EditProposalCard } from "../features/files/components/EditProposalCard";
 
+export function isRequestContextCurrent(captured, current) {
+    if (!current?.mounted) return false;
+    if (String(captured.projectId || "") !== String(current.projectId || "")) return false;
+    if (String(captured.conversationId || "") !== String(current.conversationId || "")) return false;
+    return true;
+}
+
+export function shouldSyncActiveDocument(syncedMap, conversationId, documentId) {
+    if (!conversationId) return false;
+    const desired = documentId || null;
+    if (!syncedMap.has(conversationId)) return true;
+    return (syncedMap.get(conversationId) || null) !== desired;
+}
+
+export function createSingleFlightCreator(createFn) {
+    let inFlight = null;
+    return async (...args) => {
+        if (inFlight) {
+            return inFlight;
+        }
+        inFlight = Promise.resolve(createFn(...args)).finally(() => {
+            inFlight = null;
+        });
+        return inFlight;
+    };
+}
+
 function mapServerMessages(serverMessages = []) {
     return serverMessages.map((m) => {
         const meta = m.metadata || {};
@@ -45,6 +72,37 @@ export function AIAssistantPanel({
     const [conversationError, setConversationError] = useState("");
     const messagesEndRef = useRef(null);
     const inFlightPlansRef = useRef(new Set());
+    const syncedDocByConvoRef = useRef(new Map());
+    const createConvoInFlightRef = useRef(null);
+    const isMountedRef = useRef(true);
+    const activeContextRef = useRef({
+        mounted: true,
+        projectId,
+        conversationId: null,
+    });
+    const activeRequestIdRef = useRef(0);
+
+    useEffect(() => {
+        isMountedRef.current = true;
+        activeContextRef.current = {
+            mounted: true,
+            projectId,
+            conversationId: activeConversationId,
+        };
+        return () => {
+            isMountedRef.current = false;
+            activeContextRef.current = {
+                ...activeContextRef.current,
+                mounted: false,
+            };
+        };
+    }, [projectId, activeConversationId]);
+
+    useEffect(() => {
+        // Switching project or conversation clears in-flight loading state for the new view
+        activeRequestIdRef.current += 1;
+        setLoading(false);
+    }, [projectId, activeConversationId]);
 
     useEffect(() => {
         messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -58,16 +116,25 @@ export function AIAssistantPanel({
                 setMessages([]);
                 return;
             }
+            const reqProjectId = projectId;
             setLoadingConversations(true);
             setConversationError("");
             try {
-                const detail = await aiService.getConversation(projectId, convoId);
+                const detail = await aiService.getConversation(reqProjectId, convoId);
+                if (!isMountedRef.current || activeContextRef.current.projectId !== reqProjectId) {
+                    return;
+                }
+                const serverDocId = detail?.conversation?.active_document_id || null;
+                syncedDocByConvoRef.current.set(convoId, serverDocId);
                 setMessages(mapServerMessages(detail?.messages || []));
                 setActiveConversationId(convoId);
                 if (storageKey) {
                     localStorage.setItem(storageKey, convoId);
                 }
             } catch (err) {
+                if (!isMountedRef.current || activeContextRef.current.projectId !== reqProjectId) {
+                    return;
+                }
                 setConversationError(errorMessage(err));
                 setActiveConversationId(null);
                 setMessages([]);
@@ -75,7 +142,9 @@ export function AIAssistantPanel({
                     localStorage.removeItem(storageKey);
                 }
             } finally {
-                setLoadingConversations(false);
+                if (isMountedRef.current && activeContextRef.current.projectId === reqProjectId) {
+                    setLoadingConversations(false);
+                }
             }
         },
         [projectId, storageKey]
@@ -83,14 +152,15 @@ export function AIAssistantPanel({
 
     useEffect(() => {
         if (!projectId) return;
+        const reqProjectId = projectId;
         let cancelled = false;
 
         async function initConversations() {
             setLoadingConversations(true);
             setConversationError("");
             try {
-                const list = await aiService.listConversations(projectId);
-                if (cancelled) return;
+                const list = await aiService.listConversations(reqProjectId);
+                if (cancelled || activeContextRef.current.projectId !== reqProjectId) return;
                 const rows = Array.isArray(list) ? list : [];
                 setConversations(rows);
 
@@ -100,8 +170,10 @@ export function AIAssistantPanel({
                     (rows[0]?.id ?? null);
 
                 if (targetId) {
-                    const detail = await aiService.getConversation(projectId, targetId);
-                    if (cancelled) return;
+                    const detail = await aiService.getConversation(reqProjectId, targetId);
+                    if (cancelled || activeContextRef.current.projectId !== reqProjectId) return;
+                    const serverDocId = detail?.conversation?.active_document_id || null;
+                    syncedDocByConvoRef.current.set(targetId, serverDocId);
                     setActiveConversationId(targetId);
                     setMessages(mapServerMessages(detail?.messages || []));
                     if (storageKey) {
@@ -112,11 +184,11 @@ export function AIAssistantPanel({
                     setMessages([]);
                 }
             } catch (err) {
-                if (!cancelled) {
+                if (!cancelled && activeContextRef.current.projectId === reqProjectId) {
                     setConversationError(errorMessage(err));
                 }
             } finally {
-                if (!cancelled) {
+                if (!cancelled && activeContextRef.current.projectId === reqProjectId) {
                     setLoadingConversations(false);
                 }
             }
@@ -130,21 +202,60 @@ export function AIAssistantPanel({
 
     useEffect(() => {
         if (!projectId || !activeConversationId) return;
+        if (!shouldSyncActiveDocument(syncedDocByConvoRef.current, activeConversationId, documentId)) {
+            return;
+        }
+        const desiredDocId = documentId || null;
+        syncedDocByConvoRef.current.set(activeConversationId, desiredDocId);
         void aiService
             .updateConversation(projectId, activeConversationId, {
-                activeDocumentId: documentId || null,
+                activeDocumentId: desiredDocId,
             })
-            .catch(() => {});
+            .catch(() => {
+                syncedDocByConvoRef.current.delete(activeConversationId);
+            });
     }, [projectId, activeConversationId, documentId]);
 
+    const createConversationSingleFlight = useCallback(
+        (reqProjectId, activeDocId) => {
+            if (createConvoInFlightRef.current) {
+                return createConvoInFlightRef.current;
+            }
+            const promise = aiService
+                .createConversation(reqProjectId, {
+                    activeDocumentId: activeDocId || null,
+                })
+                .then((created) => {
+                    syncedDocByConvoRef.current.set(created.id, activeDocId || null);
+                    return created;
+                })
+                .finally(() => {
+                    if (createConvoInFlightRef.current === promise) {
+                        createConvoInFlightRef.current = null;
+                    }
+                });
+            createConvoInFlightRef.current = promise;
+            return promise;
+        },
+        []
+    );
+
     const handleNewConversation = async () => {
-        if (!projectId || loading || loadingConversations) return;
+        if (!projectId || loading || loadingConversations || createConvoInFlightRef.current) return;
+        const activeConvo = conversations.find((c) => c.id === activeConversationId);
+        if (activeConvo && activeConvo.title === "New conversation" && messages.length === 0) {
+            return;
+        }
+        const reqProjectId = projectId;
         setConversationError("");
         try {
-            const created = await aiService.createConversation(projectId, {
-                activeDocumentId: documentId || null,
-            });
-            setConversations((prev) => [created, ...prev]);
+            const created = await createConversationSingleFlight(reqProjectId, documentId);
+            if (!isMountedRef.current || activeContextRef.current.projectId !== reqProjectId) {
+                return;
+            }
+            setConversations((prev) =>
+                prev.some((c) => c.id === created.id) ? prev : [created, ...prev]
+            );
             setActiveConversationId(created.id);
             setMessages([]);
             if (storageKey) {
@@ -182,6 +293,10 @@ export function AIAssistantPanel({
         const q = question.trim();
         if (!q || loading || !projectId) return;
 
+        const reqProjectId = projectId;
+        const reqInitialConvoId = activeConversationId;
+        const reqId = ++activeRequestIdRef.current;
+
         const recentHistory = sanitizeConversationHistory(messages);
         setQuestion("");
         setConversationError("");
@@ -189,23 +304,45 @@ export function AIAssistantPanel({
         setLoading(true);
 
         try {
-            let convoId = activeConversationId;
+            let convoId = reqInitialConvoId;
             if (!convoId) {
-                const created = await aiService.createConversation(projectId, {
-                    activeDocumentId: documentId || null,
-                });
+                const created = await createConversationSingleFlight(reqProjectId, documentId);
                 convoId = created.id;
-                setConversations((prev) => [created, ...prev]);
+                if (
+                    !isRequestContextCurrent(
+                        { projectId: reqProjectId, conversationId: reqInitialConvoId },
+                        activeContextRef.current
+                    )
+                ) {
+                    return;
+                }
+                activeContextRef.current = {
+                    ...activeContextRef.current,
+                    conversationId: convoId,
+                };
+                setConversations((prev) =>
+                    prev.some((c) => c.id === created.id) ? prev : [created, ...prev]
+                );
                 setActiveConversationId(convoId);
                 if (storageKey) {
                     localStorage.setItem(storageKey, convoId);
                 }
             }
 
-            const sent = await aiService.sendConversationMessage(projectId, convoId, {
+            const sent = await aiService.sendConversationMessage(reqProjectId, convoId, {
                 question: q,
                 documentId,
             });
+
+            if (
+                !isRequestContextCurrent(
+                    { projectId: reqProjectId, conversationId: convoId },
+                    activeContextRef.current
+                )
+            ) {
+                return;
+            }
+
             const res = sent?.response || {};
             const assistantMsg = sent?.assistant_message;
 
@@ -245,6 +382,15 @@ export function AIAssistantPanel({
                 )
             );
         } catch (err) {
+            if (
+                !isRequestContextCurrent(
+                    { projectId: reqProjectId, conversationId: activeContextRef.current.conversationId },
+                    { ...activeContextRef.current, projectId: reqProjectId }
+                ) ||
+                activeRequestIdRef.current !== reqId
+            ) {
+                return;
+            }
             // Remove optimistic user turn and restore input so retrying never duplicates messages
             setMessages((prev) => [
                 ...prev.slice(0, -1),
@@ -256,7 +402,9 @@ export function AIAssistantPanel({
             setQuestion(q);
             void recentHistory;
         } finally {
-            setLoading(false);
+            if (isMountedRef.current && activeRequestIdRef.current === reqId) {
+                setLoading(false);
+            }
         }
     };
 
