@@ -1,5 +1,5 @@
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { RefreshCw, FileText, Download, Pencil } from "lucide-react";
 import { useWorkspace } from "../hooks/useWorkspace";
 import { fileService } from "../services";
@@ -30,28 +30,65 @@ export function FilesPage() {
 
     const [preview, setPreview] = useState(null);
     const [editingPdfFile, setEditingPdfFile] = useState(null);
-
-    const loadFiles = useCallback(async () => {
-        if (!projectId) {
-            setFiles([]);
-            return;
-        }
-
-        setLoading(true);
-        setError("");
-
-        try {
-            const data = await fileService.list(projectId);
-            setFiles(data);
-        } catch (e) {
-            setError(errorMessage(e));
-        } finally {
-            setLoading(false);
-        }
-    }, [projectId]);
+    const activeProjectRef = useRef(projectId);
+    const listRequestIdRef = useRef(0);
+    const isMountedRef = useRef(true);
 
     useEffect(() => {
-        void loadFiles();
+        isMountedRef.current = true;
+        activeProjectRef.current = projectId;
+        listRequestIdRef.current += 1;
+        return () => {
+            isMountedRef.current = false;
+        };
+    }, [projectId]);
+
+    const loadFiles = useCallback(
+        async (forceRefresh = false) => {
+            if (!projectId) {
+                setFiles([]);
+                return;
+            }
+
+            const reqProjectId = projectId;
+            const reqId = ++listRequestIdRef.current;
+            setLoading(true);
+            setError("");
+
+            try {
+                const data = await fileService.list(reqProjectId, { forceRefresh });
+                if (
+                    !isMountedRef.current ||
+                    activeProjectRef.current !== reqProjectId ||
+                    listRequestIdRef.current !== reqId
+                ) {
+                    return;
+                }
+                setFiles(data);
+            } catch (e) {
+                if (
+                    !isMountedRef.current ||
+                    activeProjectRef.current !== reqProjectId ||
+                    listRequestIdRef.current !== reqId
+                ) {
+                    return;
+                }
+                setError(errorMessage(e));
+            } finally {
+                if (
+                    isMountedRef.current &&
+                    activeProjectRef.current === reqProjectId &&
+                    listRequestIdRef.current === reqId
+                ) {
+                    setLoading(false);
+                }
+            }
+        },
+        [projectId]
+    );
+
+    useEffect(() => {
+        void loadFiles(false);
     }, [loadFiles]);
 
     const formatSize = (bytes) => {
@@ -248,7 +285,7 @@ export function FilesPage() {
                             documentId={preview.file.id}
                             documentName={preview.file.name}
                             onDocumentUpdated={async () => {
-                                await loadFiles();
+                                await loadFiles(true);
                                 await handlePreview(preview.file);
                             }}
                         />
@@ -260,7 +297,7 @@ export function FilesPage() {
                         file={editingPdfFile}
                         onClose={() => setEditingPdfFile(null)}
                         onEditSuccess={async () => {
-                            await loadFiles();
+                            await loadFiles(true);
                             await handlePreview(preview.file);
                         }}
                     />
@@ -275,7 +312,7 @@ export function FilesPage() {
                 {projectId && (
                     <FileUpload
                         projectId={projectId}
-                        onUploadComplete={loadFiles}
+                        onUploadComplete={() => loadFiles(true)}
                     />
                 )}
 

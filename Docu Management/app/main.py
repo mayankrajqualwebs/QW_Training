@@ -41,6 +41,7 @@ from app.repositories.api_key_repository import api_key_repository
 from app.repositories.project_repository import project_repository
 from app.repositories.request_log_repository import request_log_repository
 from app.api.routers import admin_router
+from app.services.ai.gemini_service import gemini_service
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -51,11 +52,13 @@ async def lifespan(app: FastAPI):
     """
     # Connect once when the application starts
     await prisma.connect()
+    gemini_service.startup()
 
     try:
         yield
     finally:
-        # Close the database connection pool on shutdown
+        # Close shared clients and database connection pool on shutdown
+        gemini_service.shutdown()
         await prisma.disconnect()
 
 

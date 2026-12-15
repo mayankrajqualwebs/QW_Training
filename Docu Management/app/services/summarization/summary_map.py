@@ -13,8 +13,7 @@ import random
 import time
 
 from dotenv import load_dotenv
-from google import genai
-from google.genai import types
+from app.services.ai.gemini_service import gemini_service
 
 from app.schemas.summarization import (
     IntermediateMapSummary,
@@ -72,74 +71,33 @@ def _summarize_single_batch(
     if not selected_model:
         raise RuntimeError("GEMINI_MODEL is missing from environment.")
 
-    models_to_try = [selected_model]
-    for fallback in ["gemini-2.5-flash"]:
-        if fallback not in models_to_try:
-            models_to_try.append(fallback)
-
     prompt = (
         f"Summarize the following document excerpt in approximately "
         f"{config.map_output_target_chars} characters.\n\n"
         f"EXCERPT (Batch {batch.batch_index}):\n{batch.text}"
     )
 
-    client = genai.Client(
+    res = gemini_service.generate_text(
+        service="summarization",
+        operation="map_summarize_batch",
+        contents=prompt,
+        model=selected_model,
+        fallback_models=("gemini-2.5-flash",),
+        temperature=0.2,
+        max_output_tokens=600,
+        system_instruction=_MAP_SYSTEM_INSTRUCTION,
+        timeout_ms=config.request_timeout_ms,
+        retry_attempts=config.retry_attempts,
+        backoff=True,
+        is_transient_fn=_is_transient_error,
         api_key=api_key,
-        http_options=types.HttpOptions(
-            timeout=config.request_timeout_ms,
-            retry_options=types.HttpRetryOptions(attempts=1),
-        ),
     )
-
-    last_error: Exception | None = None
-    try:
-        for attempt in range(config.retry_attempts):
-            for current_model in models_to_try:
-                try:
-                    response = client.models.generate_content(
-                        model=current_model,
-                        contents=prompt,
-                        config=types.GenerateContentConfig(
-                            system_instruction=_MAP_SYSTEM_INSTRUCTION,
-                            temperature=0.2,
-                            max_output_tokens=600,
-                        ),
-                    )
-                    summary_text = (response.text or "").strip()
-                    if not summary_text:
-                        raise RuntimeError(
-                            f"Batch {batch.batch_index}: Gemini returned an empty summary."
-                        )
-
-                    return IntermediateMapSummary(
-                        batch_index=batch.batch_index,
-                        summary_text=summary_text,
-                        token_count=count_tokens(summary_text),
-                        model_name=current_model,
-                    )
-                except Exception as exc:
-                    last_error = exc
-                    logger.warning(
-                        "Batch %s failed on model %s (attempt %s/%s): %s",
-                        batch.batch_index,
-                        current_model,
-                        attempt + 1,
-                        config.retry_attempts,
-                        exc,
-                    )
-                    if not _is_transient_error(exc):
-                        raise
-
-            if attempt < config.retry_attempts - 1:
-                # Exponential backoff with jitter
-                delay = (2 ** attempt) + random.uniform(0.1, 0.8)
-                time.sleep(delay)
-
-        raise RuntimeError(
-            f"Batch {batch.batch_index} failed after {config.retry_attempts} attempts: {last_error}"
-        )
-    finally:
-        client.close()
+    return IntermediateMapSummary(
+        batch_index=batch.batch_index,
+        summary_text=res.text,
+        token_count=count_tokens(res.text),
+        model_name=res.model,
+    )
 
 
 def map_summarize_batches(

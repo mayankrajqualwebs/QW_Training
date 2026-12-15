@@ -16,8 +16,7 @@ import random
 import time
 
 from dotenv import load_dotenv
-from google import genai
-from google.genai import types
+from app.services.ai.gemini_service import gemini_service
 
 from app.schemas.summarization import ReductionResult, SummaryConfig
 from app.services.documents.chunking import count_tokens
@@ -219,72 +218,23 @@ document summaries.
     # Gemini client
     # -----------------------------------------------------------------
 
-    client = genai.Client(
+    res = gemini_service.generate_text(
+        service="summarization",
+        operation="synthesize_final_summary",
+        contents=prompt,
+        model=selected_model,
+        fallback_models=("gemini-2.5-flash",),
+        temperature=0.2,
+        max_output_tokens=cfg.final_output_tokens,
+        system_instruction=_SYNTHESIS_SYSTEM_INSTRUCTION,
+        timeout_ms=cfg.request_timeout_ms,
+        retry_attempts=cfg.retry_attempts,
+        backoff=True,
+        is_transient_fn=_is_transient_error,
         api_key=api_key,
-        http_options=types.HttpOptions(
-            timeout=cfg.request_timeout_ms,
-            retry_options=types.HttpRetryOptions(attempts=1),
-        ),
     )
-
-    last_error: Exception | None = None
-
-    try:
-        for attempt in range(cfg.retry_attempts):
-
-            for current_model in models_to_try:
-
-                try:
-                    response = client.models.generate_content(
-                        model=current_model,
-                        contents=prompt,
-                        config=types.GenerateContentConfig(
-                            system_instruction=_SYNTHESIS_SYSTEM_INSTRUCTION,
-                            temperature=0.2,
-                            max_output_tokens=cfg.final_output_tokens,
-                        ),
-                    )
-
-                    summary_text = (response.text or "").strip()
-
-                    if not summary_text:
-                        raise RuntimeError(
-                            "Gemini returned an empty final summary."
-                        )
-
-                    logger.info(
-                        "Final document summary generated successfully "
-                        "using model %s.",
-                        current_model,
-                    )
-
-                    return summary_text, current_model
-
-                except Exception as exc:
-
-                    last_error = exc
-
-                    logger.warning(
-                        "Final synthesis failed on model %s "
-                        "(attempt %s/%s): %s",
-                        current_model,
-                        attempt + 1,
-                        cfg.retry_attempts,
-                        exc,
-                    )
-
-                    if not _is_transient_error(exc):
-                        raise
-
-            if attempt < cfg.retry_attempts - 1:
-                time.sleep(
-                    (2 ** attempt) + random.uniform(0.1, 0.8)
-                )
-
-        raise RuntimeError(
-            f"Final synthesis failed after {cfg.retry_attempts} "
-            f"attempts: {last_error}"
-        )
-
-    finally:
-        client.close()
+    logger.info(
+        "Final document summary generated successfully using model %s.",
+        res.model,
+    )
+    return res.text, res.model

@@ -1,7 +1,60 @@
-import { useEffect, useRef, useState } from "react";
-import { aiService } from "../services/aiService";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { aiService, sanitizeConversationHistory } from "../services/aiService";
 import { errorMessage } from "../utils/error";
 import { EditProposalCard } from "../features/files/components/EditProposalCard";
+
+export function isRequestContextCurrent(captured, current) {
+    if (!current?.mounted) return false;
+    if (String(captured.projectId || "") !== String(current.projectId || "")) return false;
+    if (String(captured.conversationId || "") !== String(current.conversationId || "")) return false;
+    return true;
+}
+
+export function shouldSyncActiveDocument(syncedMap, conversationId, documentId) {
+    if (!conversationId) return false;
+    const desired = documentId || null;
+    if (!syncedMap.has(conversationId)) return true;
+    return (syncedMap.get(conversationId) || null) !== desired;
+}
+
+export function createSingleFlightCreator(createFn) {
+    let inFlight = null;
+    return async (...args) => {
+        if (inFlight) {
+            return inFlight;
+        }
+        inFlight = Promise.resolve(createFn(...args)).finally(() => {
+            inFlight = null;
+        });
+        return inFlight;
+    };
+}
+
+function mapServerMessages(serverMessages = []) {
+    return serverMessages.map((m) => {
+        const meta = m.metadata || {};
+        const proposedEdit = m.proposed_edit || null;
+        return {
+            id: m.id,
+            role: m.role,
+            text: m.content || "",
+            intent: m.intent || null,
+            cached: meta.cached ?? null,
+            model: meta.model ?? null,
+            sources: meta.sources || [],
+            proposedEdit,
+            editState: proposedEdit
+                ? {
+                      status: proposedEdit.status || "PENDING",
+                      submittingAction: null,
+                      error: "",
+                      refreshWarning: "",
+                      result: null,
+                  }
+                : null,
+        };
+    });
+}
 
 export function AIAssistantPanel({
     projectId,
@@ -13,31 +66,297 @@ export function AIAssistantPanel({
     const [question, setQuestion] = useState("");
     const [loading, setLoading] = useState(false);
     const [messages, setMessages] = useState([]);
+    const [conversations, setConversations] = useState([]);
+    const [activeConversationId, setActiveConversationId] = useState(null);
+    const [loadingConversations, setLoadingConversations] = useState(false);
+    const [conversationError, setConversationError] = useState("");
     const messagesEndRef = useRef(null);
     const inFlightPlansRef = useRef(new Set());
+    const syncedDocByConvoRef = useRef(new Map());
+    const createConvoInFlightRef = useRef(null);
+    const isMountedRef = useRef(true);
+    const activeContextRef = useRef({
+        mounted: true,
+        projectId,
+        conversationId: null,
+    });
+    const activeRequestIdRef = useRef(0);
+
+    useEffect(() => {
+        isMountedRef.current = true;
+        activeContextRef.current = {
+            mounted: true,
+            projectId,
+            conversationId: activeConversationId,
+        };
+        return () => {
+            isMountedRef.current = false;
+            activeContextRef.current = {
+                ...activeContextRef.current,
+                mounted: false,
+            };
+        };
+    }, [projectId, activeConversationId]);
+
+    useEffect(() => {
+        // Switching project or conversation clears in-flight loading state for the new view
+        activeRequestIdRef.current += 1;
+        setLoading(false);
+    }, [projectId, activeConversationId]);
 
     useEffect(() => {
         messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
     }, [messages, loading]);
 
+    const storageKey = projectId ? `ai_active_convo_${projectId}` : null;
+
+    const loadConversationMessages = useCallback(
+        async (convoId) => {
+            if (!projectId || !convoId) {
+                setMessages([]);
+                return;
+            }
+            const reqProjectId = projectId;
+            setLoadingConversations(true);
+            setConversationError("");
+            try {
+                const detail = await aiService.getConversation(reqProjectId, convoId);
+                if (!isMountedRef.current || activeContextRef.current.projectId !== reqProjectId) {
+                    return;
+                }
+                const serverDocId = detail?.conversation?.active_document_id || null;
+                syncedDocByConvoRef.current.set(convoId, serverDocId);
+                setMessages(mapServerMessages(detail?.messages || []));
+                setActiveConversationId(convoId);
+                if (storageKey) {
+                    localStorage.setItem(storageKey, convoId);
+                }
+            } catch (err) {
+                if (!isMountedRef.current || activeContextRef.current.projectId !== reqProjectId) {
+                    return;
+                }
+                setConversationError(errorMessage(err));
+                setActiveConversationId(null);
+                setMessages([]);
+                if (storageKey) {
+                    localStorage.removeItem(storageKey);
+                }
+            } finally {
+                if (isMountedRef.current && activeContextRef.current.projectId === reqProjectId) {
+                    setLoadingConversations(false);
+                }
+            }
+        },
+        [projectId, storageKey]
+    );
+
+    useEffect(() => {
+        if (!projectId) return;
+        const reqProjectId = projectId;
+        let cancelled = false;
+
+        async function initConversations() {
+            setLoadingConversations(true);
+            setConversationError("");
+            try {
+                const list = await aiService.listConversations(reqProjectId);
+                if (cancelled || activeContextRef.current.projectId !== reqProjectId) return;
+                const rows = Array.isArray(list) ? list : [];
+                setConversations(rows);
+
+                const savedId = storageKey ? localStorage.getItem(storageKey) : null;
+                const targetId =
+                    (savedId && rows.some((c) => c.id === savedId) && savedId) ||
+                    (rows[0]?.id ?? null);
+
+                if (targetId) {
+                    const detail = await aiService.getConversation(reqProjectId, targetId);
+                    if (cancelled || activeContextRef.current.projectId !== reqProjectId) return;
+                    const serverDocId = detail?.conversation?.active_document_id || null;
+                    syncedDocByConvoRef.current.set(targetId, serverDocId);
+                    setActiveConversationId(targetId);
+                    setMessages(mapServerMessages(detail?.messages || []));
+                    if (storageKey) {
+                        localStorage.setItem(storageKey, targetId);
+                    }
+                } else {
+                    setActiveConversationId(null);
+                    setMessages([]);
+                }
+            } catch (err) {
+                if (!cancelled && activeContextRef.current.projectId === reqProjectId) {
+                    setConversationError(errorMessage(err));
+                }
+            } finally {
+                if (!cancelled && activeContextRef.current.projectId === reqProjectId) {
+                    setLoadingConversations(false);
+                }
+            }
+        }
+
+        void initConversations();
+        return () => {
+            cancelled = true;
+        };
+    }, [projectId, storageKey]);
+
+    useEffect(() => {
+        if (!projectId || !activeConversationId) return;
+        if (!shouldSyncActiveDocument(syncedDocByConvoRef.current, activeConversationId, documentId)) {
+            return;
+        }
+        const desiredDocId = documentId || null;
+        syncedDocByConvoRef.current.set(activeConversationId, desiredDocId);
+        void aiService
+            .updateConversation(projectId, activeConversationId, {
+                activeDocumentId: desiredDocId,
+            })
+            .catch(() => {
+                syncedDocByConvoRef.current.delete(activeConversationId);
+            });
+    }, [projectId, activeConversationId, documentId]);
+
+    const createConversationSingleFlight = useCallback(
+        (reqProjectId, activeDocId) => {
+            if (createConvoInFlightRef.current) {
+                return createConvoInFlightRef.current;
+            }
+            const promise = aiService
+                .createConversation(reqProjectId, {
+                    activeDocumentId: activeDocId || null,
+                })
+                .then((created) => {
+                    syncedDocByConvoRef.current.set(created.id, activeDocId || null);
+                    return created;
+                })
+                .finally(() => {
+                    if (createConvoInFlightRef.current === promise) {
+                        createConvoInFlightRef.current = null;
+                    }
+                });
+            createConvoInFlightRef.current = promise;
+            return promise;
+        },
+        []
+    );
+
+    const handleNewConversation = async () => {
+        if (!projectId || loading || loadingConversations || createConvoInFlightRef.current) return;
+        const activeConvo = conversations.find((c) => c.id === activeConversationId);
+        if (activeConvo && activeConvo.title === "New conversation" && messages.length === 0) {
+            return;
+        }
+        const reqProjectId = projectId;
+        setConversationError("");
+        try {
+            const created = await createConversationSingleFlight(reqProjectId, documentId);
+            if (!isMountedRef.current || activeContextRef.current.projectId !== reqProjectId) {
+                return;
+            }
+            setConversations((prev) =>
+                prev.some((c) => c.id === created.id) ? prev : [created, ...prev]
+            );
+            setActiveConversationId(created.id);
+            setMessages([]);
+            if (storageKey) {
+                localStorage.setItem(storageKey, created.id);
+            }
+        } catch (err) {
+            setConversationError(errorMessage(err));
+        }
+    };
+
+    const handleDeleteConversation = async () => {
+        if (!projectId || !activeConversationId || loading || loadingConversations) return;
+        const deletingId = activeConversationId;
+        setConversationError("");
+        try {
+            await aiService.deleteConversation(projectId, deletingId);
+            const remaining = conversations.filter((c) => c.id !== deletingId);
+            setConversations(remaining);
+            const nextId = remaining[0]?.id ?? null;
+            if (nextId) {
+                await loadConversationMessages(nextId);
+            } else {
+                setActiveConversationId(null);
+                setMessages([]);
+                if (storageKey) {
+                    localStorage.removeItem(storageKey);
+                }
+            }
+        } catch (err) {
+            setConversationError(errorMessage(err));
+        }
+    };
+
     const handleAsk = async () => {
         const q = question.trim();
-        if (!q || loading) return;
+        if (!q || loading || !projectId) return;
 
+        const reqProjectId = projectId;
+        const reqInitialConvoId = activeConversationId;
+        const reqId = ++activeRequestIdRef.current;
+
+        const recentHistory = sanitizeConversationHistory(messages);
         setQuestion("");
+        setConversationError("");
         setMessages((prev) => [...prev, { role: "user", text: q }]);
         setLoading(true);
 
         try {
-            const res = await aiService.ask(projectId, {
+            let convoId = reqInitialConvoId;
+            if (!convoId) {
+                const created = await createConversationSingleFlight(reqProjectId, documentId);
+                convoId = created.id;
+                if (
+                    !isRequestContextCurrent(
+                        { projectId: reqProjectId, conversationId: reqInitialConvoId },
+                        activeContextRef.current
+                    )
+                ) {
+                    return;
+                }
+                activeContextRef.current = {
+                    ...activeContextRef.current,
+                    conversationId: convoId,
+                };
+                setConversations((prev) =>
+                    prev.some((c) => c.id === created.id) ? prev : [created, ...prev]
+                );
+                setActiveConversationId(convoId);
+                if (storageKey) {
+                    localStorage.setItem(storageKey, convoId);
+                }
+            }
+
+            const sent = await aiService.sendConversationMessage(reqProjectId, convoId, {
                 question: q,
                 documentId,
             });
+
+            if (
+                !isRequestContextCurrent(
+                    { projectId: reqProjectId, conversationId: convoId },
+                    activeContextRef.current
+                )
+            ) {
+                return;
+            }
+
+            const res = sent?.response || {};
+            const assistantMsg = sent?.assistant_message;
+
             setMessages((prev) => [
-                ...prev,
+                ...prev.slice(0, -1),
                 {
+                    id: sent?.user_message?.id,
+                    role: "user",
+                    text: q,
+                },
+                {
+                    id: assistantMsg?.id,
                     role: "assistant",
-                    text: res.summary || res.answer || "",
+                    text: res.summary || res.answer || assistantMsg?.content || "",
                     intent: res.intent,
                     cached: res.cached,
                     model: res.model,
@@ -54,16 +373,38 @@ export function AIAssistantPanel({
                         : null,
                 },
             ]);
+
+            setConversations((prev) =>
+                prev.map((c) =>
+                    c.id === convoId && c.title === "New conversation"
+                        ? { ...c, title: q.slice(0, 80) }
+                        : c
+                )
+            );
         } catch (err) {
+            if (
+                !isRequestContextCurrent(
+                    { projectId: reqProjectId, conversationId: activeContextRef.current.conversationId },
+                    { ...activeContextRef.current, projectId: reqProjectId }
+                ) ||
+                activeRequestIdRef.current !== reqId
+            ) {
+                return;
+            }
+            // Remove optimistic user turn and restore input so retrying never duplicates messages
             setMessages((prev) => [
-                ...prev,
+                ...prev.slice(0, -1),
                 {
                     role: "assistant",
                     error: errorMessage(err),
                 },
             ]);
+            setQuestion(q);
+            void recentHistory;
         } finally {
-            setLoading(false);
+            if (isMountedRef.current && activeRequestIdRef.current === reqId) {
+                setLoading(false);
+            }
         }
     };
 
@@ -158,30 +499,87 @@ export function AIAssistantPanel({
             <div
                 style={{
                     display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
+                    flexDirection: "column",
+                    gap: "8px",
                     paddingBottom: "12px",
                     borderBottom: "1px solid #e5e7eb",
                 }}
             >
-                <div>
-                    <h3 style={{ margin: 0, fontSize: "15px", fontWeight: 600, color: "#111827" }}>
-                        AI Document Assistant
-                    </h3>
-                    {documentName && (
-                        <p style={{ margin: "2px 0 0", fontSize: "12px", color: "#6b7280" }}>
-                            {documentName}
-                        </p>
+                <div
+                    style={{
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                    }}
+                >
+                    <div>
+                        <h3 style={{ margin: 0, fontSize: "15px", fontWeight: 600, color: "#111827" }}>
+                            AI Document Assistant
+                        </h3>
+                        {documentName && (
+                            <p style={{ margin: "2px 0 0", fontSize: "12px", color: "#6b7280" }}>
+                                {documentName}
+                            </p>
+                        )}
+                    </div>
+                    {onClose && (
+                        <button
+                            type="button"
+                            onClick={onClose}
+                            className="secondary-button compact"
+                        >
+                            Close
+                        </button>
                     )}
                 </div>
-                {onClose && (
+
+                <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                    <select
+                        aria-label="Conversation"
+                        value={activeConversationId || ""}
+                        onChange={(e) => void loadConversationMessages(e.target.value)}
+                        disabled={loadingConversations || loading}
+                        style={{
+                            flex: 1,
+                            minWidth: 0,
+                            padding: "5px 8px",
+                            borderRadius: "6px",
+                            border: "1px solid #cbd5e1",
+                            fontSize: "12.5px",
+                            background: "#ffffff",
+                        }}
+                    >
+                        {conversations.length === 0 ? (
+                            <option value="">New conversation</option>
+                        ) : (
+                            conversations.map((c) => (
+                                <option key={c.id} value={c.id}>
+                                    {c.title || "Untitled conversation"}
+                                </option>
+                            ))
+                        )}
+                    </select>
                     <button
                         type="button"
-                        onClick={onClose}
+                        onClick={() => void handleNewConversation()}
+                        disabled={loading || loadingConversations}
                         className="secondary-button compact"
                     >
-                        Close
+                        New
                     </button>
+                    {activeConversationId && (
+                        <button
+                            type="button"
+                            onClick={() => void handleDeleteConversation()}
+                            disabled={loading || loadingConversations}
+                            className="secondary-button compact"
+                        >
+                            Delete
+                        </button>
+                    )}
+                </div>
+                {conversationError && (
+                    <div style={{ fontSize: "12px", color: "#991b1b" }}>{conversationError}</div>
                 )}
             </div>
 

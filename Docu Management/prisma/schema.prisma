@@ -41,6 +41,11 @@ enum EditPlanStatus {
   FAILED
 }
 
+enum ChatRole {
+  user
+  assistant
+}
+
 // -----------------------------------------------------------------------------
 // Core User Model
 // -----------------------------------------------------------------------------
@@ -60,6 +65,7 @@ model User {
   uploadedFiles        ProjectFile[]      @relation("FileUploader")
   uploadedFileVersions FileVersion[]
   editPlans            DocumentEditPlan[]
+  conversations        Conversation[]
 }
 
 // -----------------------------------------------------------------------------
@@ -75,9 +81,10 @@ model Organization {
 
   // Relationships
   createdBy   User         @relation("OrganizationCreator", fields: [createdById], references: [id], onDelete: Restrict)
-  memberships Membership[]
-  projects    Project[]
-  editPlans   DocumentEditPlan[]
+  memberships   Membership[]
+  projects      Project[]
+  editPlans     DocumentEditPlan[]
+  conversations Conversation[]
 }
 
 // -----------------------------------------------------------------------------
@@ -113,8 +120,9 @@ model Project {
   organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   apiKeys      ApiKey[]
   requestLogs  RequestLog[]
-  files        ProjectFile[]
-  editPlans    DocumentEditPlan[]
+  files         ProjectFile[]
+  editPlans     DocumentEditPlan[]
+  conversations Conversation[]
 
   @@unique([organizationId, slug])
   @@index([organizationId])
@@ -203,9 +211,11 @@ model ProjectFile {
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
-  currentVersion Int                @default(1)
-  versions       FileVersion[]
-  editPlans      DocumentEditPlan[]
+  currentVersion    Int                @default(1)
+  versions          FileVersion[]
+  editPlans         DocumentEditPlan[]
+  activeConversations Conversation[]   @relation("ConversationActiveDocument")
+  chatMessages      ChatMessage[]
 
   // Relationships
   project    Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
@@ -261,9 +271,60 @@ model DocumentEditPlan {
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   project      Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
   file         ProjectFile  @relation(fields: [fileId], references: [id], onDelete: Cascade)
+  chatMessages ChatMessage[]
 
   @@index([userId, projectId, status])
   @@index([fileId, sourceVersion])
   @@index([status, claimedAt])
   @@index([expiresAt])
+}
+
+// -----------------------------------------------------------------------------
+// Conversation (Persistent AI Assistant session scoped to User & Project)
+// -----------------------------------------------------------------------------
+model Conversation {
+  id               String   @id @default(cuid())
+  userId           String
+  organizationId   String
+  projectId        String
+  activeDocumentId String?
+  title            String
+  rollingSummary   String?
+  contextState     Json?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  // Relationships
+  user           User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization   Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  project        Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  activeDocument ProjectFile?  @relation("ConversationActiveDocument", fields: [activeDocumentId], references: [id], onDelete: SetNull)
+  messages       ChatMessage[]
+
+  @@index([userId, projectId, updatedAt])
+  @@index([activeDocumentId])
+}
+
+// -----------------------------------------------------------------------------
+// ChatMessage (Persisted turn inside a Conversation)
+// -----------------------------------------------------------------------------
+model ChatMessage {
+  id             String   @id @default(cuid())
+  conversationId String
+  role           ChatRole
+  content        String
+  intent         String?
+  documentId     String?
+  editPlanId     String?
+  metadata       Json?
+  createdAt      DateTime @default(now())
+
+  // Relationships
+  conversation Conversation      @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  document     ProjectFile?      @relation(fields: [documentId], references: [id], onDelete: SetNull)
+  editPlan     DocumentEditPlan? @relation(fields: [editPlanId], references: [id], onDelete: SetNull)
+
+  @@index([conversationId, createdAt])
+  @@index([documentId])
+  @@index([editPlanId])
 }

@@ -17,9 +17,6 @@ import tempfile
 from pathlib import Path
 from typing import Optional
 
-from google import genai
-from google.genai import types
-
 from app.integrations.pdf_modifier import PDFIntegrationError, PDFModifierAdapter
 from app.repositories.edit_plan_repository import EditPlanRepository
 from app.repositories.file_repository import FileRepository
@@ -29,6 +26,7 @@ from app.schemas.ai import (
     ProposedEditPlan,
     ReplacementPair,
 )
+from app.services.ai.gemini_service import gemini_service
 from app.services.exceptions import ConflictError, ForbiddenError, ValidationError
 from app.services.file_service import FileService
 from app.services.storage_service import StorageService
@@ -225,26 +223,19 @@ class DocumentEditProposalService:
             f"User message:\n{question}"
         )
 
-        client = None
         try:
-            client = genai.Client(
-                api_key=api_key,
-                http_options=types.HttpOptions(
-                    timeout=15000,
-                    retry_options=types.HttpRetryOptions(attempts=1),
-                ),
-            )
-            response = client.models.generate_content(
-                model=model_name,
+            res = gemini_service.generate_structured(
+                service="document_edit_proposal",
+                operation="parse_edit_instruction",
                 contents=prompt,
-                config=types.GenerateContentConfig(
-                    temperature=0.0,
-                    response_mime_type="application/json",
-                    response_schema=ParsedEditInstruction,
-                ),
+                response_schema=ParsedEditInstruction,
+                model=model_name,
+                fallback_models=(),
+                temperature=0.0,
+                timeout_ms=15000,
+                api_key=api_key,
             )
-            parsed = ParsedEditInstruction.model_validate_json((response.text or "").strip())
-            return parsed, model_name
+            return res.parsed, res.model
         except Exception as exc:
             logger.warning("Failed to parse edit instruction with Gemini: %s", exc)
             return (
@@ -257,9 +248,6 @@ class DocumentEditProposalService:
                 ),
                 model_name,
             )
-        finally:
-            if client is not None:
-                client.close()
 
     @staticmethod
     def _build_validated_replacements(
@@ -298,6 +286,9 @@ class DocumentEditProposalService:
         project_id: str,
         user,
         document_id: Optional[str] = None,
+        pre_parsed_instruction: Optional[ParsedEditInstruction] = None,
+        pre_parsed_model: Optional[str] = None,
+        referenced_document: Optional[str] = None,
     ) -> AIAssistantAskResponse:
         """
         Resolve target PDF, parse structured replacement instruction, execute read-only
@@ -308,8 +299,9 @@ class DocumentEditProposalService:
         )
         self.file_service._check_upload_permission(membership)
 
+        resolve_hint = f"{question} {referenced_document}" if referenced_document else question
         file_model, doc_clarification = await self._resolve_target_pdf(
-            question=question,
+            question=resolve_hint,
             project_id=project_id,
             user_id=user.id,
             document_id=document_id,
@@ -322,15 +314,19 @@ class DocumentEditProposalService:
                 metadata={"stage": "document_resolution", "plan_created": False},
             )
 
-        deterministic = self._try_parse_edit_deterministically(question)
-        if deterministic is not None:
-            parsed, model_name = deterministic, "deterministic"
+        if pre_parsed_instruction is not None:
+            parsed = pre_parsed_instruction
+            model_name = pre_parsed_model or "understanding_engine"
         else:
-            parsed, model_name = await asyncio.to_thread(
-                self._parse_edit_instruction_with_gemini,
-                question,
-                file_model.name,
-            )
+            deterministic = self._try_parse_edit_deterministically(question)
+            if deterministic is not None:
+                parsed, model_name = deterministic, "deterministic"
+            else:
+                parsed, model_name = await asyncio.to_thread(
+                    self._parse_edit_instruction_with_gemini,
+                    question,
+                    file_model.name,
+                )
         replacements, pages, validation_error = self._build_validated_replacements(parsed)
         if validation_error:
             return AIAssistantAskResponse(
