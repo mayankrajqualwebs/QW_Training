@@ -46,6 +46,33 @@ enum ChatRole {
   assistant
 }
 
+enum TemplateFormat {
+  DOCX
+  FILLABLE_PDF
+}
+
+enum TemplateStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum TemplateVersionStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum TemplateFieldType {
+  TEXT
+  NUMBER
+  DATE
+  BOOLEAN
+  SELECT
+  EMAIL
+  PHONE
+}
+
 // -----------------------------------------------------------------------------
 // Core User Model
 // -----------------------------------------------------------------------------
@@ -66,6 +93,10 @@ model User {
   uploadedFileVersions FileVersion[]
   editPlans            DocumentEditPlan[]
   conversations        Conversation[]
+  createdTemplates          DocumentTemplate[]        @relation("TemplateCreator")
+  archivedTemplates         DocumentTemplate[]        @relation("TemplateArchiver")
+  createdTemplateVersions   DocumentTemplateVersion[] @relation("TemplateVersionCreator")
+  publishedTemplateVersions DocumentTemplateVersion[] @relation("TemplateVersionPublisher")
 }
 
 // -----------------------------------------------------------------------------
@@ -85,6 +116,7 @@ model Organization {
   projects      Project[]
   editPlans     DocumentEditPlan[]
   conversations Conversation[]
+  documentTemplates DocumentTemplate[]
 }
 
 // -----------------------------------------------------------------------------
@@ -123,6 +155,7 @@ model Project {
   files         ProjectFile[]
   editPlans     DocumentEditPlan[]
   conversations Conversation[]
+  documentTemplates DocumentTemplate[]
 
   @@unique([organizationId, slug])
   @@index([organizationId])
@@ -241,6 +274,8 @@ model FileVersion {
 
   uploadedBy User @relation(fields: [uploadedById], references: [id], onDelete: Restrict)
 
+  templateVersions DocumentTemplateVersion[]
+
   @@unique([fileId, versionNumber])
   @@index([fileId, createdAt])
 }
@@ -327,4 +362,89 @@ model ChatMessage {
   @@index([conversationId, createdAt])
   @@index([documentId])
   @@index([editPlanId])
+}
+
+// -----------------------------------------------------------------------------
+// DocumentTemplate (Admin-configured reusable template for Document Completion Engine)
+// -----------------------------------------------------------------------------
+model DocumentTemplate {
+  id                 String         @id @default(cuid())
+  name               String
+  description        String?
+  format             TemplateFormat
+  status             TemplateStatus @default(DRAFT)
+  organizationId     String
+  projectId          String
+  createdById        String
+  publishedVersionId String?        @unique
+  archivedAt         DateTime?
+  archivedById       String?
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+
+  // Relationships
+  organization     Organization              @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  project          Project                   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  createdBy        User                      @relation("TemplateCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  archivedBy       User?                     @relation("TemplateArchiver", fields: [archivedById], references: [id], onDelete: Restrict)
+  publishedVersion DocumentTemplateVersion?  @relation("TemplatePublishedVersion", fields: [publishedVersionId], references: [id], onDelete: SetNull)
+  versions         DocumentTemplateVersion[] @relation("TemplateVersions")
+
+  @@unique([projectId, name])
+  @@index([organizationId, projectId, status])
+  @@index([projectId, status])
+  @@index([createdById])
+}
+
+// -----------------------------------------------------------------------------
+// DocumentTemplateVersion (Immutable snapshot once published; bound to exact FileVersion)
+// -----------------------------------------------------------------------------
+model DocumentTemplateVersion {
+  id                  String                @id @default(cuid())
+  templateId          String
+  versionNumber       Int
+  sourceFileVersionId String
+  status              TemplateVersionStatus @default(DRAFT)
+  createdById         String
+  publishedById       String?
+  publishedAt         DateTime?
+  createdAt           DateTime              @default(now())
+  updatedAt           DateTime              @updatedAt
+
+  // Relationships
+  template             DocumentTemplate  @relation("TemplateVersions", fields: [templateId], references: [id], onDelete: Cascade)
+  publishedForTemplate DocumentTemplate? @relation("TemplatePublishedVersion")
+  sourceFileVersion    FileVersion       @relation(fields: [sourceFileVersionId], references: [id], onDelete: Restrict)
+  createdBy            User              @relation("TemplateVersionCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  publishedBy          User?             @relation("TemplateVersionPublisher", fields: [publishedById], references: [id], onDelete: Restrict)
+  fields               TemplateField[]
+
+  @@unique([templateId, versionNumber])
+  @@index([templateId, status])
+  @@index([sourceFileVersionId])
+}
+
+// -----------------------------------------------------------------------------
+// TemplateField (Structured field definition, question prompt, validation, and mapping)
+// -----------------------------------------------------------------------------
+model TemplateField {
+  id                String            @id @default(cuid())
+  templateVersionId String
+  key               String
+  label             String
+  fieldType         TemplateFieldType
+  required          Boolean           @default(true)
+  orderIndex        Int               @default(0)
+  questionPrompt    String
+  defaultValue      String?
+  validationRules   Json?
+  documentMapping   Json
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  // Relationships
+  templateVersion DocumentTemplateVersion @relation(fields: [templateVersionId], references: [id], onDelete: Cascade)
+
+  @@unique([templateVersionId, key])
+  @@index([templateVersionId, orderIndex])
 }
