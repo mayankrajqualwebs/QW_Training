@@ -15,6 +15,10 @@ from app.schemas.completion_session import (
     CompletionAnswersSubmitRequest,
     CompletionSessionCreateRequest,
 )
+from app.services.completion.document_generation_service import (
+    DocumentGenerationService,
+    document_generation_service,
+)
 from app.services.completion_session_service import (
     CompletionSessionService,
     completion_session_service,
@@ -32,8 +36,13 @@ from app.services.exceptions import (
 class CompletionSessionController:
     """Controller for completion session endpoints."""
 
-    def __init__(self, service: CompletionSessionService = completion_session_service):
+    def __init__(
+        self,
+        service: CompletionSessionService = completion_session_service,
+        generation_service: DocumentGenerationService = document_generation_service,
+    ):
         self.service = service
+        self.generation_service = generation_service
 
     def _handle_service_error(self, exc: ServiceError) -> None:
         if isinstance(exc, NotFoundError):
@@ -132,6 +141,38 @@ class CompletionSessionController:
                 user_id=user.id,
                 message=data.message,
                 conversation_context=data.conversationContext,
+            )
+        except ServiceError as exc:
+            self._handle_service_error(exc)
+
+    async def render_document(
+        self,
+        *,
+        project_id: str,
+        session_id: str,
+        user: Any,
+    ):
+        try:
+            return await self.generation_service.render_session_document(
+                project_id=project_id,
+                session_id=session_id,
+                user_id=user.id,
+            )
+        except ServiceError as exc:
+            self._handle_service_error(exc)
+
+    async def get_generated_document(
+        self,
+        *,
+        project_id: str,
+        session_id: str,
+        user: Any,
+    ):
+        try:
+            return await self.generation_service.get_generated_document(
+                project_id=project_id,
+                session_id=session_id,
+                user_id=user.id,
             )
         except ServiceError as exc:
             self._handle_service_error(exc)

@@ -21,6 +21,7 @@ from app.schemas.completion_session import (
     CompletionSessionCreateRequest,
     CompletionSessionResponse,
 )
+from app.schemas.generated_document import GeneratedDocumentResponse
 
 router = APIRouter(
     prefix="/projects/{project_id}/completion-sessions",
@@ -114,5 +115,39 @@ async def submit_completion_message(
         project_id=project_id,
         session_id=session_id,
         data=data,
+        user=user,
+    )
+
+
+@router.post(
+    "/{session_id}/render",
+    response_model=GeneratedDocumentResponse,
+)
+async def render_completion_document(
+    project_id: str,
+    session_id: str,
+    user=Depends(get_current_user),
+):
+    """Deterministically render a draft DOCX or fillable PDF from validated session values."""
+    return await completion_session_controller.render_document(
+        project_id=project_id,
+        session_id=session_id,
+        user=user,
+    )
+
+
+@router.get(
+    "/{session_id}/document",
+    response_model=GeneratedDocumentResponse,
+)
+async def get_completion_document(
+    project_id: str,
+    session_id: str,
+    user=Depends(get_current_user),
+):
+    """Retrieve the current generated draft document metadata and download URL."""
+    return await completion_session_controller.get_generated_document(
+        project_id=project_id,
+        session_id=session_id,
         user=user,
     )

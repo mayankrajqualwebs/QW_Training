@@ -93,6 +93,11 @@ enum CompletionValueSource {
   AI_INFERRED
 }
 
+enum GeneratedDocumentStatus {
+  DRAFT
+  FINALIZED
+}
+
 // -----------------------------------------------------------------------------
 // Core User Model
 // -----------------------------------------------------------------------------
@@ -118,6 +123,7 @@ model User {
   createdTemplateVersions   DocumentTemplateVersion[] @relation("TemplateVersionCreator")
   publishedTemplateVersions DocumentTemplateVersion[] @relation("TemplateVersionPublisher")
   completionSessions        DocumentCompletionSession[]
+  generatedDocuments        GeneratedDocument[]
 }
 
 // -----------------------------------------------------------------------------
@@ -139,6 +145,7 @@ model Organization {
   conversations Conversation[]
   documentTemplates DocumentTemplate[]
   completionSessions DocumentCompletionSession[]
+  generatedDocuments GeneratedDocument[]
 }
 
 // -----------------------------------------------------------------------------
@@ -179,6 +186,7 @@ model Project {
   conversations Conversation[]
   documentTemplates DocumentTemplate[]
   completionSessions DocumentCompletionSession[]
+  generatedDocuments GeneratedDocument[]
 
   @@unique([organizationId, slug])
   @@index([organizationId])
@@ -272,6 +280,7 @@ model ProjectFile {
   editPlans         DocumentEditPlan[]
   activeConversations Conversation[]   @relation("ConversationActiveDocument")
   chatMessages      ChatMessage[]
+  generatedDocuments GeneratedDocument[]
 
   // Relationships
   project    Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
@@ -298,6 +307,7 @@ model FileVersion {
   uploadedBy User @relation(fields: [uploadedById], references: [id], onDelete: Restrict)
 
   templateVersions DocumentTemplateVersion[]
+  generatedDocuments GeneratedDocument[]
 
   @@unique([fileId, versionNumber])
   @@index([fileId, createdAt])
@@ -443,6 +453,7 @@ model DocumentTemplateVersion {
   publishedBy          User?             @relation("TemplateVersionPublisher", fields: [publishedById], references: [id], onDelete: Restrict)
   fields               TemplateField[]
   completionSessions   DocumentCompletionSession[]
+  generatedDocuments   GeneratedDocument[]
 
   @@unique([templateId, versionNumber])
   @@index([templateId, status])
@@ -496,6 +507,7 @@ model DocumentCompletionSession {
   templateVersion DocumentTemplateVersion @relation(fields: [templateVersionId], references: [id], onDelete: Restrict)
   user            User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
   values          DocumentCompletionValue[]
+  generatedDocument GeneratedDocument?
 
   @@index([projectId, userId, status])
   @@index([templateId])
@@ -523,4 +535,35 @@ model DocumentCompletionValue {
 
   @@unique([sessionId, templateFieldId])
   @@index([sessionId, status])
+}
+
+// -----------------------------------------------------------------------------
+// GeneratedDocument (Draft/finalized output linked to session, version, and S3 FileVersion)
+// -----------------------------------------------------------------------------
+model GeneratedDocument {
+  id                String                  @id @default(cuid())
+  sessionId         String                  @unique
+  organizationId    String
+  projectId         String
+  templateVersionId String
+  fileId            String
+  fileVersionId     String
+  status            GeneratedDocumentStatus @default(DRAFT)
+  createdById       String
+  createdAt         DateTime                @default(now())
+  updatedAt         DateTime                @updatedAt
+
+  // Relationships
+  session         DocumentCompletionSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  organization    Organization              @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  project         Project                   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  templateVersion DocumentTemplateVersion   @relation(fields: [templateVersionId], references: [id], onDelete: Restrict)
+  file            ProjectFile               @relation(fields: [fileId], references: [id], onDelete: Restrict)
+  fileVersion     FileVersion               @relation(fields: [fileVersionId], references: [id], onDelete: Restrict)
+  createdBy       User                      @relation(fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([projectId, createdById])
+  @@index([templateVersionId])
+  @@index([fileId])
+  @@index([fileVersionId])
 }
