@@ -17,6 +17,7 @@ from app.api.routers.user_api_keys import router as user_api_keys_router
 from app.api.routers.pipeline_debug import router as pipeline_debug_router
 from app.api.routers.pdf_edit import router as pdf_edit_router
 from app.api.routers.templates import router as templates_router
+from app.api.routers.completion_sessions import router as completion_sessions_router
 
 __all__ = [
     "analytics_router",
@@ -32,4 +33,5 @@ __all__ = [
     "pipeline_debug_router",
     "pdf_edit_router",
     "templates_router",
+    "completion_sessions_router",
 ]

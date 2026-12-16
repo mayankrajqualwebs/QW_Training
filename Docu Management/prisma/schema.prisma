@@ -73,6 +73,25 @@ enum TemplateFieldType {
   PHONE
 }
 
+enum CompletionSessionStatus {
+  IN_PROGRESS
+  READY
+  COMPLETED
+  CANCELLED
+}
+
+enum CompletionValueStatus {
+  MISSING
+  VALID
+  INVALID
+}
+
+enum CompletionValueSource {
+  USER
+  DEFAULT
+  AI_EXTRACTED
+}
+
 // -----------------------------------------------------------------------------
 // Core User Model
 // -----------------------------------------------------------------------------
@@ -97,6 +116,7 @@ model User {
   archivedTemplates         DocumentTemplate[]        @relation("TemplateArchiver")
   createdTemplateVersions   DocumentTemplateVersion[] @relation("TemplateVersionCreator")
   publishedTemplateVersions DocumentTemplateVersion[] @relation("TemplateVersionPublisher")
+  completionSessions        DocumentCompletionSession[]
 }
 
 // -----------------------------------------------------------------------------
@@ -117,6 +137,7 @@ model Organization {
   editPlans     DocumentEditPlan[]
   conversations Conversation[]
   documentTemplates DocumentTemplate[]
+  completionSessions DocumentCompletionSession[]
 }
 
 // -----------------------------------------------------------------------------
@@ -156,6 +177,7 @@ model Project {
   editPlans     DocumentEditPlan[]
   conversations Conversation[]
   documentTemplates DocumentTemplate[]
+  completionSessions DocumentCompletionSession[]
 
   @@unique([organizationId, slug])
   @@index([organizationId])
@@ -389,6 +411,7 @@ model DocumentTemplate {
   archivedBy       User?                     @relation("TemplateArchiver", fields: [archivedById], references: [id], onDelete: Restrict)
   publishedVersion DocumentTemplateVersion?  @relation("TemplatePublishedVersion", fields: [publishedVersionId], references: [id], onDelete: SetNull)
   versions         DocumentTemplateVersion[] @relation("TemplateVersions")
+  completionSessions DocumentCompletionSession[]
 
   @@unique([projectId, name])
   @@index([organizationId, projectId, status])
@@ -418,6 +441,7 @@ model DocumentTemplateVersion {
   createdBy            User              @relation("TemplateVersionCreator", fields: [createdById], references: [id], onDelete: Restrict)
   publishedBy          User?             @relation("TemplateVersionPublisher", fields: [publishedById], references: [id], onDelete: Restrict)
   fields               TemplateField[]
+  completionSessions   DocumentCompletionSession[]
 
   @@unique([templateId, versionNumber])
   @@index([templateId, status])
@@ -444,7 +468,57 @@ model TemplateField {
 
   // Relationships
   templateVersion DocumentTemplateVersion @relation(fields: [templateVersionId], references: [id], onDelete: Cascade)
+  completionValues DocumentCompletionValue[]
 
   @@unique([templateVersionId, key])
   @@index([templateVersionId, orderIndex])
+}
+
+// -----------------------------------------------------------------------------
+// DocumentCompletionSession (Pinned to an immutable published template version)
+// -----------------------------------------------------------------------------
+model DocumentCompletionSession {
+  id                String                  @id @default(cuid())
+  organizationId    String
+  projectId         String
+  templateId        String
+  templateVersionId String
+  userId            String
+  status            CompletionSessionStatus @default(IN_PROGRESS)
+  createdAt         DateTime                @default(now())
+  updatedAt         DateTime                @updatedAt
+
+  // Relationships
+  organization    Organization            @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  project         Project                 @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  template        DocumentTemplate        @relation(fields: [templateId], references: [id], onDelete: Restrict)
+  templateVersion DocumentTemplateVersion @relation(fields: [templateVersionId], references: [id], onDelete: Restrict)
+  user            User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  values          DocumentCompletionValue[]
+
+  @@index([projectId, userId, status])
+  @@index([templateId])
+  @@index([templateVersionId])
+}
+
+// -----------------------------------------------------------------------------
+// DocumentCompletionValue (Per-field answer state, validation error, and provenance)
+// -----------------------------------------------------------------------------
+model DocumentCompletionValue {
+  id              String                @id @default(cuid())
+  sessionId       String
+  templateFieldId String
+  value           Json?
+  status          CompletionValueStatus @default(MISSING)
+  validationError String?
+  source          CompletionValueSource @default(USER)
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
+
+  // Relationships
+  session       DocumentCompletionSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  templateField TemplateField             @relation(fields: [templateFieldId], references: [id], onDelete: Restrict)
+
+  @@unique([sessionId, templateFieldId])
+  @@index([sessionId, status])
 }
