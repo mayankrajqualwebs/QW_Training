@@ -698,3 +698,40 @@ def test_end_to_end_docx_and_pdf_render_lifecycle_pinning_and_failures(render_en
             await db.disconnect()
 
     asyncio.run(_verify_original_unchanged())
+
+    # Concurrent render requests on the same READY session produce distinct versions (3 and 4)
+    from concurrent.futures import ThreadPoolExecutor
+
+    render_env["current_user"] = render_env["viewer"]
+    with (
+        patch(
+            "app.services.completion.document_generation_service.storage_service.get_file_content",
+            new=AsyncMock(return_value=docx_v1),
+        ),
+        patch(
+            "app.services.completion.document_generation_service.storage_service.upload_file_content",
+            new=AsyncMock(side_effect=_capture_upload),
+        ),
+        patch(
+            "app.services.completion.document_generation_service.storage_service.generate_download_url",
+            new=AsyncMock(return_value="https://s3.example.com/concurrent.docx"),
+        ),
+    ):
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            f1 = pool.submit(
+                client.post,
+                f"/projects/{proj_id}/completion-sessions/{sess_id}/render",
+            )
+            f2 = pool.submit(
+                client.post,
+                f"/projects/{proj_id}/completion-sessions/{sess_id}/render",
+            )
+            c1 = f1.result()
+            c2 = f2.result()
+
+    assert c1.status_code == 200
+    assert c2.status_code == 200
+    assert {c1.json()["versionNumber"], c2.json()["versionNumber"]} == {3, 4}
+    assert c1.json()["fileVersionId"] != c2.json()["fileVersionId"]
+    # Verify 4 distinct S3 object keys were uploaded for the 4 renders (v1, v2, v3, v4)
+    assert len(uploaded_objects) == 4

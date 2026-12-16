@@ -204,3 +204,8 @@ Cargo.lock
 *.tfstate.backup
 .vagrant/
 .kube/
+
+.pdf-modifier/
+docx-mcp/
+pdf_modifier_integration_plan.md
+conversational_ai_architecture_plan.md

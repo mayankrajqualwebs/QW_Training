@@ -193,18 +193,12 @@ class DocumentGenerationService:
         else:
             raise ValidationError(f"Unsupported template format: {fmt}")
 
-        existing_gen = getattr(session, "generatedDocument", None)
-        next_ver = (
-            existing_gen.file.currentVersion + 1
-            if existing_gen and existing_gen.file
-            else 1
-        )
         base_name = _safe_slug(template.name)
         file_name = f"{base_name}_draft{ext}"
         object_key = (
             f"organizations/{session.organizationId}/"
             f"projects/{session.projectId}/"
-            f"generated/{session.id}/v{next_ver}_{uuid.uuid4().hex}{ext}"
+            f"generated/{session.id}/{uuid.uuid4().hex}{ext}"
         )
 
         try:
