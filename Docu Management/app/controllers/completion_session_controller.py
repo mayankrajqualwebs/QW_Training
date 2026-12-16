@@ -10,6 +10,7 @@ from typing import Any
 
 from fastapi import HTTPException, status
 
+from app.schemas.completion_extraction import CompletionMessageRequest
 from app.schemas.completion_session import (
     CompletionAnswersSubmitRequest,
     CompletionSessionCreateRequest,
@@ -112,6 +113,25 @@ class CompletionSessionController:
                 project_id=project_id,
                 session_id=session_id,
                 user_id=user.id,
+            )
+        except ServiceError as exc:
+            self._handle_service_error(exc)
+
+    async def process_message(
+        self,
+        *,
+        project_id: str,
+        session_id: str,
+        data: CompletionMessageRequest,
+        user: Any,
+    ):
+        try:
+            return await self.service.process_message(
+                project_id=project_id,
+                session_id=session_id,
+                user_id=user.id,
+                message=data.message,
+                conversation_context=data.conversationContext,
             )
         except ServiceError as exc:
             self._handle_service_error(exc)

@@ -1,0 +1,355 @@
+"""
+Phase 2 Tests — Structured Gemini Field Extraction
+==================================================
+Tests POST /projects/{project_id}/completion-sessions/{session_id}/messages
+with mocked gemini_service.generate_structured against TEST_DATABASE_URL.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from io import BytesIO
+import uuid
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import docx
+import pytest
+from dotenv import dotenv_values
+from fastapi.testclient import TestClient
+from prisma import Prisma
+
+from app.core.dependencies import get_current_user
+from app.main import app
+from app.schemas.completion_extraction import (
+    AmbiguousFieldCandidate,
+    CorrectionFieldCandidate,
+    ExtractedFieldCandidate,
+    GeminiFieldExtractionOutput,
+)
+from app.services.ai.gemini_service import GeminiGenerationResult
+
+DOCX_CT = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+
+def _make_docx_bytes(text: str) -> bytes:
+    doc = docx.Document()
+    doc.add_paragraph(text)
+    buf = BytesIO()
+    doc.save(buf)
+    return buf.getvalue()
+
+
+@pytest.fixture
+def extraction_env():
+    test_database_url = dotenv_values(".env").get("TEST_DATABASE_URL")
+    assert test_database_url
+
+    suffix = uuid.uuid4().hex[:10]
+    state = {}
+
+    async def _setup():
+        db = Prisma(datasource={"url": test_database_url})
+        await db.connect()
+        try:
+            owner = await db.user.create(
+                data={
+                    "email": f"ext_owner_{suffix}@example.com",
+                    "passwordHash": "x",
+                    "platformRole": "USER",
+                }
+            )
+            viewer = await db.user.create(
+                data={
+                    "email": f"ext_viewer_{suffix}@example.com",
+                    "passwordHash": "x",
+                    "platformRole": "USER",
+                }
+            )
+            org = await db.organization.create(
+                data={
+                    "name": f"Ext Org {suffix}",
+                    "slug": f"ext-org-{suffix}",
+                    "createdById": owner.id,
+                }
+            )
+            await db.membership.create(
+                data={"userId": owner.id, "organizationId": org.id, "role": "OWNER"}
+            )
+            await db.membership.create(
+                data={"userId": viewer.id, "organizationId": org.id, "role": "VIEWER"}
+            )
+            proj = await db.project.create(
+                data={
+                    "name": f"Ext Proj {suffix}",
+                    "slug": f"ext-proj-{suffix}",
+                    "organizationId": org.id,
+                }
+            )
+            state.update({"owner": owner, "viewer": viewer, "org": org, "proj": proj})
+        finally:
+            await db.disconnect()
+
+    async def _teardown():
+        db = Prisma(datasource={"url": test_database_url})
+        await db.connect()
+        try:
+            await db.documentcompletionsession.delete_many(
+                where={"organizationId": state["org"].id}
+            )
+            await db.documenttemplate.delete_many(
+                where={"organizationId": state["org"].id}
+            )
+            await db.projectfile.delete_many(
+                where={"projectId": state["proj"].id}
+            )
+            await db.organization.delete(where={"id": state["org"].id})
+            await db.user.delete(where={"id": state["owner"].id})
+            await db.user.delete(where={"id": state["viewer"].id})
+        finally:
+            await db.disconnect()
+
+    asyncio.run(_setup())
+    orig = app.dependency_overrides.get(get_current_user)
+    state["current_user"] = state["owner"]
+    app.dependency_overrides[get_current_user] = lambda: state["current_user"]
+
+    try:
+        with TestClient(app) as client:
+            state["client"] = client
+            yield state
+    finally:
+        if orig is None:
+            app.dependency_overrides.pop(get_current_user, None)
+        else:
+            app.dependency_overrides[get_current_user] = orig
+        asyncio.run(_teardown())
+
+
+def _create_published_onboarding_session(client: TestClient, state: dict) -> str:
+    proj_id = state["proj"].id
+    docx_bytes = _make_docx_bytes(
+        "{{full_name}} {{department}} {{joining_date}} {{contact_email}}"
+    )
+    with patch(
+        "app.services.template_service.storage_service.upload_file_content",
+        new=AsyncMock(return_value=None),
+    ):
+        up = client.post(
+            f"/projects/{proj_id}/templates/upload-source",
+            data={"format": "DOCX"},
+            files={"file": ("onboarding.docx", docx_bytes, DOCX_CT)},
+        ).json()
+
+    tpl = client.post(
+        f"/projects/{proj_id}/templates",
+        json={
+            "name": "Employee Onboarding",
+            "format": "DOCX",
+            "sourceFileVersionId": up["fileVersionId"],
+        },
+    ).json()
+    tpl_id = tpl["id"]
+    v1_id = tpl["versions"][0]["id"]
+
+    fields = [
+        ("full_name", "Full Name", "TEXT", "What is your full legal name?"),
+        ("department", "Department", "TEXT", "Which department are you joining?"),
+        ("joining_date", "Joining Date", "DATE", "What is your joining date (YYYY-MM-DD)?"),
+        ("contact_email", "Contact Email", "EMAIL", "What is your contact email?"),
+    ]
+    for idx, (key, label, ftype, prompt) in enumerate(fields):
+        res = client.post(
+            f"/projects/{proj_id}/templates/{tpl_id}/versions/{v1_id}/fields",
+            json={
+                "key": key,
+                "label": label,
+                "fieldType": ftype,
+                "required": True,
+                "orderIndex": idx,
+                "questionPrompt": prompt,
+                "documentMapping": {"placeholder": key},
+            },
+        )
+        assert res.status_code == 201
+
+    with patch(
+        "app.services.template_service.storage_service.get_file_content",
+        new=AsyncMock(return_value=docx_bytes),
+    ):
+        pub = client.post(
+            f"/projects/{proj_id}/templates/{tpl_id}/versions/{v1_id}/publish"
+        )
+        assert pub.status_code == 200
+
+    state["current_user"] = state["viewer"]
+    sess = client.post(
+        f"/projects/{proj_id}/completion-sessions",
+        json={"templateId": tpl_id},
+    ).json()
+    return sess["id"]
+
+
+def test_conversational_extraction_corrections_ambiguities_and_failures(extraction_env):
+    client: TestClient = extraction_env["client"]
+    proj_id = extraction_env["proj"].id
+    sess_id = _create_published_onboarding_session(client, extraction_env)
+
+    # 1. Multi-field partial extraction (full_name + department)
+    out1 = GeminiFieldExtractionOutput(
+        extracted_values=[
+            ExtractedFieldCandidate(field_key="full_name", value="Jane Doe", source_type="explicit"),
+            ExtractedFieldCandidate(field_key="department", value="Engineering", source_type="explicit"),
+        ],
+        unaddressed_field_keys=["joining_date", "contact_email"],
+        message_summary="User provided their name and department.",
+    )
+    with patch(
+        "app.services.completion.field_extraction_service.gemini_service.generate_structured",
+        new=MagicMock(return_value=GeminiGenerationResult(text="", model="gemini-2.5-flash", parsed=out1)),
+    ):
+        res1 = client.post(
+            f"/projects/{proj_id}/completion-sessions/{sess_id}/messages",
+            json={"message": "Hi, I'm Jane Doe and I'm in Engineering."},
+        )
+    assert res1.status_code == 200
+    d1 = res1.json()
+    assert len(d1["appliedUpdates"]) == 2
+    assert d1["session"]["status"] == "IN_PROGRESS"
+    # Next question skips already-valid full_name & department
+    assert d1["nextQuestion"]["fieldKey"] == "joining_date"
+    assert d1["nextQuestion"]["questionPrompt"] == "What is your joining date (YYYY-MM-DD)?"
+
+    # 2. Ambiguous date + valid email (no guessing on ambiguous date; existing values preserved)
+    out2 = GeminiFieldExtractionOutput(
+        extracted_values=[
+            ExtractedFieldCandidate(field_key="contact_email", value="jane@acme.com", source_type="explicit"),
+        ],
+        ambiguous_fields=[
+            AmbiguousFieldCandidate(
+                field_key="joining_date",
+                reason="User said 'February 1' without specifying the year.",
+            )
+        ],
+        unaddressed_field_keys=["full_name", "department"],
+        message_summary="User provided email; joining date year is ambiguous.",
+    )
+    with patch(
+        "app.services.completion.field_extraction_service.gemini_service.generate_structured",
+        new=MagicMock(return_value=GeminiGenerationResult(text="", model="gemini-2.5-flash", parsed=out2)),
+    ):
+        res2 = client.post(
+            f"/projects/{proj_id}/completion-sessions/{sess_id}/messages",
+            json={"message": "My email is jane@acme.com and I start February 1."},
+        )
+    assert res2.status_code == 200
+    d2 = res2.json()
+    assert [a["fieldKey"] for a in d2["ambiguousFields"]] == ["joining_date"]
+    assert d2["nextQuestion"]["fieldKey"] == "joining_date"
+    by_key2 = {f["fieldKey"]: f for f in d2["session"]["fields"]}
+    assert by_key2["full_name"]["value"] == "Jane Doe"
+    assert by_key2["contact_email"]["value"] == "jane@acme.com"
+    assert by_key2["contact_email"]["source"] == "AI_EXTRACTED"
+
+    # 3. Explicit correction + invalid candidate + unknown field key
+    #    - department corrected to Finance (applied)
+    #    - contact_email candidate is invalid ("not-an-email") -> rejected WITHOUT overwriting jane@acme.com!
+    #    - unknown_hallucinated_key -> rejected safely
+    out3 = GeminiFieldExtractionOutput(
+        extracted_values=[
+            ExtractedFieldCandidate(field_key="contact_email", value="not-an-email", source_type="explicit"),
+            ExtractedFieldCandidate(field_key="unknown_hallucinated_key", value="foo", source_type="inferred"),
+        ],
+        corrections=[
+            CorrectionFieldCandidate(
+                field_key="department",
+                proposed_value="Finance",
+                reason="User corrected department to Finance",
+            )
+        ],
+        message_summary="User corrected department to Finance.",
+    )
+    with patch(
+        "app.services.completion.field_extraction_service.gemini_service.generate_structured",
+        new=MagicMock(return_value=GeminiGenerationResult(text="", model="gemini-2.5-flash", parsed=out3)),
+    ):
+        res3 = client.post(
+            f"/projects/{proj_id}/completion-sessions/{sess_id}/messages",
+            json={"message": "Actually, my department is Finance."},
+        )
+    assert res3.status_code == 200
+    d3 = res3.json()
+    assert d3["appliedUpdates"][0]["fieldKey"] == "department"
+    assert d3["appliedUpdates"][0]["changeType"] == "corrected"
+    assert {r["fieldKey"] for r in d3["rejectedCandidates"]} == {
+        "contact_email",
+        "unknown_hallucinated_key",
+    }
+    by_key3 = {f["fieldKey"]: f for f in d3["session"]["fields"]}
+    assert by_key3["department"]["value"] == "Finance"
+    assert by_key3["contact_email"]["value"] == "jane@acme.com"  # Preserved!
+
+    # 4. Gemini timeout / failure returns 503 and leaves session state untouched
+    with patch(
+        "app.services.completion.field_extraction_service.gemini_service.generate_structured",
+        new=MagicMock(side_effect=TimeoutError("Gemini timed out")),
+    ):
+        res_fail = client.post(
+            f"/projects/{proj_id}/completion-sessions/{sess_id}/messages",
+            json={"message": "My joining date is 2027-02-01."},
+        )
+    assert res_fail.status_code == 503
+
+    # 5. Creator-only access enforced on /messages
+    extraction_env["current_user"] = extraction_env["owner"]
+    assert (
+        client.post(
+            f"/projects/{proj_id}/completion-sessions/{sess_id}/messages",
+            json={"message": "2027-02-01"},
+        ).status_code
+        == 403
+    )
+
+    # 6. Complete remaining field -> session becomes READY, nextQuestion is None
+    extraction_env["current_user"] = extraction_env["viewer"]
+    out4 = GeminiFieldExtractionOutput(
+        extracted_values=[
+            ExtractedFieldCandidate(field_key="joining_date", value="2027-02-01", source_type="explicit"),
+        ],
+        message_summary="User provided joining date.",
+    )
+    with patch(
+        "app.services.completion.field_extraction_service.gemini_service.generate_structured",
+        new=MagicMock(return_value=GeminiGenerationResult(text="", model="gemini-2.5-flash", parsed=out4)),
+    ):
+        res4 = client.post(
+            f"/projects/{proj_id}/completion-sessions/{sess_id}/messages",
+            json={"message": "My joining date is 2027-02-01."},
+        )
+    assert res4.status_code == 200
+    d4 = res4.json()
+    assert d4["session"]["status"] == "READY"
+    assert d4["session"]["isComplete"] is True
+    assert d4["nextQuestion"] is None
+
+    # 7. COMPLETED / CANCELLED sessions reject /messages with 409
+    test_database_url = dotenv_values(".env").get("TEST_DATABASE_URL")
+
+    async def _set_completed():
+        db = Prisma(datasource={"url": test_database_url})
+        await db.connect()
+        try:
+            await db.documentcompletionsession.update(
+                where={"id": sess_id},
+                data={"status": "COMPLETED"},
+            )
+        finally:
+            await db.disconnect()
+
+    asyncio.run(_set_completed())
+    assert (
+        client.post(
+            f"/projects/{proj_id}/completion-sessions/{sess_id}/messages",
+            json={"message": "Change name"},
+        ).status_code
+        == 409
+    )

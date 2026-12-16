@@ -16,7 +16,12 @@ from app.repositories.completion_session_repository import (
 )
 from app.repositories.project_repository import ProjectRepository, project_repository
 from app.repositories.template_repository import TemplateRepository, template_repository
+from app.schemas.completion_extraction import CompletionContextTurn
 from app.schemas.completion_session import CompletionAnswerItem
+from app.services.completion.field_extraction_service import (
+    FieldExtractionService,
+    field_extraction_service,
+)
 from app.services.completion_validation_service import (
     evaluate_session_completeness,
     validate_field_value,
@@ -37,10 +42,12 @@ class CompletionSessionService:
         session_repo: CompletionSessionRepository = completion_session_repository,
         template_repo: TemplateRepository = template_repository,
         project_repo: ProjectRepository = project_repository,
+        extraction_service: FieldExtractionService = field_extraction_service,
     ):
         self.session_repo = session_repo
         self.template_repo = template_repo
         self.project_repo = project_repo
+        self.extraction_service = extraction_service
 
     async def _check_project_membership(self, project_id: str, user_id: str):
         """Verify project existence and organization membership (no Platform ADMIN bypass)."""
@@ -278,6 +285,151 @@ class CompletionSessionService:
             "isComplete": completeness["isComplete"],
             "missingRequiredFields": completeness["missingRequiredFields"],
             "validationErrors": completeness["validationErrors"],
+        }
+
+    @staticmethod
+    def _select_next_question(
+        serialized_session: dict[str, Any],
+        fields_by_key: dict[str, Any],
+    ) -> dict[str, Any] | None:
+        """Select the next missing required (or invalid) field's configured questionPrompt."""
+        missing_keys = serialized_session.get("missingRequiredFields") or []
+        for key in missing_keys:
+            f = fields_by_key.get(key)
+            if f:
+                return {
+                    "fieldKey": f.key,
+                    "label": f.label,
+                    "questionPrompt": f.questionPrompt,
+                    "required": bool(f.required),
+                }
+
+        for err_item in serialized_session.get("validationErrors") or []:
+            f = fields_by_key.get(err_item["fieldKey"])
+            if f:
+                return {
+                    "fieldKey": f.key,
+                    "label": f.label,
+                    "questionPrompt": f.questionPrompt,
+                    "required": bool(f.required),
+                }
+        return None
+
+    async def process_message(
+        self,
+        *,
+        project_id: str,
+        session_id: str,
+        user_id: str,
+        message: str,
+        conversation_context: list[CompletionContextTurn] | None = None,
+    ) -> dict[str, Any]:
+        session = await self._get_authorized_session(
+            project_id=project_id,
+            session_id=session_id,
+            user_id=user_id,
+        )
+
+        sess_status = getattr(session.status, "value", session.status)
+        if sess_status in ("COMPLETED", "CANCELLED"):
+            raise ConflictError(
+                f"Cannot process messages for a {sess_status} completion session"
+            )
+
+        fields = getattr(session.templateVersion, "fields", None) or []
+        fields_by_key = {f.key: f for f in fields}
+        current_values = getattr(session, "values", None) or []
+
+        extraction = await self.extraction_service.extract_fields(
+            message=message,
+            fields=fields,
+            current_values=current_values,
+            conversation_context=conversation_context,
+        )
+
+        # Combine extracted_values and corrections (corrections take precedence per key)
+        candidate_map: dict[str, tuple[Any, str, str]] = {}
+        for item in extraction.extracted_values:
+            candidate_map[item.field_key] = (
+                item.value,
+                "extracted",
+                item.source_type,
+            )
+        for corr in extraction.corrections:
+            candidate_map[corr.field_key] = (
+                corr.proposed_value,
+                "corrected",
+                "explicit",
+            )
+
+        updates: list[dict[str, Any]] = []
+        applied_updates: list[dict[str, Any]] = []
+        rejected_candidates: list[dict[str, Any]] = []
+
+        for field_key, (raw_val, change_type, source_type) in candidate_map.items():
+            field = fields_by_key.get(field_key)
+            if not field:
+                rejected_candidates.append(
+                    {
+                        "fieldKey": field_key,
+                        "candidateValue": raw_val,
+                        "reason": "Unknown field key for this template version",
+                    }
+                )
+                continue
+
+            res = validate_field_value(field, raw_val)
+            if res.status == "VALID":
+                updates.append(
+                    {
+                        "templateFieldId": field.id,
+                        "value": res.normalized_value,
+                        "status": "VALID",
+                        "validationError": None,
+                        "source": "AI_EXTRACTED",
+                    }
+                )
+                applied_updates.append(
+                    {
+                        "fieldKey": field.key,
+                        "value": res.normalized_value,
+                        "changeType": change_type,
+                        "sourceType": source_type,
+                    }
+                )
+            else:
+                rejected_candidates.append(
+                    {
+                        "fieldKey": field.key,
+                        "candidateValue": raw_val,
+                        "reason": res.error or f"{field.label} failed validation",
+                    }
+                )
+
+        if updates:
+            updated_session = await self.session_repo.upsert_values_and_recalculate_status(
+                session_id=session.id,
+                updates=updates,
+            )
+        else:
+            updated_session = session
+
+        serialized = self._serialize_session(updated_session)
+        next_question = self._select_next_question(serialized, fields_by_key)
+
+        ambiguous_fields = [
+            {"fieldKey": a.field_key, "reason": a.reason}
+            for a in extraction.ambiguous_fields
+            if a.field_key in fields_by_key
+        ]
+
+        return {
+            "session": serialized,
+            "messageSummary": extraction.message_summary,
+            "appliedUpdates": applied_updates,
+            "rejectedCandidates": rejected_candidates,
+            "ambiguousFields": ambiguous_fields,
+            "nextQuestion": next_question,
         }
 
 

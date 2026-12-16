@@ -11,6 +11,10 @@ from fastapi import APIRouter, Depends, status
 
 from app.controllers.completion_session_controller import completion_session_controller
 from app.core.dependencies import get_current_user
+from app.schemas.completion_extraction import (
+    CompletionMessageRequest,
+    CompletionMessageResponse,
+)
 from app.schemas.completion_session import (
     CompletionAnswersSubmitRequest,
     CompletionMissingFieldsResponse,
@@ -91,5 +95,24 @@ async def get_completion_validation_state(
     return await completion_session_controller.get_validation_state(
         project_id=project_id,
         session_id=session_id,
+        user=user,
+    )
+
+
+@router.post(
+    "/{session_id}/messages",
+    response_model=CompletionMessageResponse,
+)
+async def submit_completion_message(
+    project_id: str,
+    session_id: str,
+    data: CompletionMessageRequest,
+    user=Depends(get_current_user),
+):
+    """Extract, validate, and persist candidate field values from natural language."""
+    return await completion_session_controller.process_message(
+        project_id=project_id,
+        session_id=session_id,
+        data=data,
         user=user,
     )

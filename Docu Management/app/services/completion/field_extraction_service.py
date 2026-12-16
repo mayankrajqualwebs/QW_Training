@@ -1,0 +1,130 @@
+"""
+Field Extraction Service
+========================
+Uses gemini_service.generate_structured() to extract candidate field values,
+explicit corrections, and ambiguities from natural-language user messages.
+Never decides validity or session completeness (delegated to backend).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import os
+from typing import Any, Optional
+
+from app.schemas.completion_extraction import (
+    CompletionContextTurn,
+    GeminiFieldExtractionOutput,
+)
+from app.services.ai.gemini_service import gemini_service
+from app.services.exceptions import ServiceUnavailableError
+
+logger = logging.getLogger(__name__)
+
+_SYSTEM_INSTRUCTION = """You are a precise structured data extraction assistant for a document completion workflow.
+Your ONLY job is to extract candidate field values, explicit corrections, and ambiguities from the user's message based on the provided template fields and current session state.
+
+Strict rules:
+1. NEVER invent, guess, or fabricate values that the user did not provide or clearly imply.
+2. Only use field_key values that exist in the provided template fields list.
+3. If the user explicitly corrects or changes a previously collected value (e.g., "Actually, my department is Finance", "Change the joining date to February 1"), put it in `corrections` with `proposed_value`.
+4. If the user provides a value for an uncollected field, put it in `extracted_values` with `source_type` set to "explicit" or "inferred".
+5. If a value is ambiguous, uncertain, or could match multiple meanings/fields (e.g., "I gave you the wrong email earlier" without giving the new one, or "maybe next Tuesday or Wednesday"), put it in `ambiguous_fields` with a clear `reason`, and do NOT put it in `extracted_values` or `corrections`.
+6. List any template field keys not addressed by the message in `unaddressed_field_keys`.
+7. For DATE fields, normalize unambiguous dates to YYYY-MM-DD when the year/month/day are clear; if the year or date is ambiguous, mark it in `ambiguous_fields`.
+8. For BOOLEAN fields, normalize clear yes/no answers to "true" or "false".
+9. Provide a concise 1-sentence `message_summary`."""
+
+
+class FieldExtractionService:
+    """Structured Gemini extraction service for Document Completion Engine."""
+
+    def _build_prompt(
+        self,
+        *,
+        message: str,
+        fields: list[Any],
+        current_values: list[Any],
+        conversation_context: Optional[list[CompletionContextTurn]] = None,
+    ) -> str:
+        by_field_id = {v.templateFieldId: v for v in current_values}
+
+        field_specs: list[dict[str, Any]] = []
+        for f in fields:
+            val_rec = by_field_id.get(f.id)
+            field_specs.append(
+                {
+                    "field_key": f.key,
+                    "label": f.label,
+                    "field_type": getattr(f.fieldType, "value", f.fieldType),
+                    "required": bool(f.required),
+                    "question_prompt": f.questionPrompt,
+                    "validation_rules": getattr(f, "validationRules", None),
+                    "current_value": val_rec.value if val_rec else None,
+                    "current_status": (
+                        getattr(val_rec.status, "value", val_rec.status)
+                        if val_rec
+                        else "MISSING"
+                    ),
+                }
+            )
+
+        context_lines = [
+            f"{turn.role.upper()}: {turn.content}"
+            for turn in (conversation_context or [])
+        ]
+
+        parts = [
+            "TEMPLATE FIELDS AND CURRENT STATE:",
+            json.dumps(field_specs, ensure_ascii=False, default=str),
+        ]
+        if context_lines:
+            parts.append("\nRECENT CONVERSATION CONTEXT:\n" + "\n".join(context_lines))
+        parts.append(f"\nUSER MESSAGE:\n{message}")
+        return "\n".join(parts)
+
+    async def extract_fields(
+        self,
+        *,
+        message: str,
+        fields: list[Any],
+        current_values: list[Any],
+        conversation_context: Optional[list[CompletionContextTurn]] = None,
+    ) -> GeminiFieldExtractionOutput:
+        prompt = self._build_prompt(
+            message=message,
+            fields=fields,
+            current_values=current_values,
+            conversation_context=conversation_context,
+        )
+        model_name = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+
+        try:
+            result = await asyncio.to_thread(
+                gemini_service.generate_structured,
+                service="completion_field_extraction",
+                operation="extract_fields",
+                contents=prompt,
+                response_schema=GeminiFieldExtractionOutput,
+                model=model_name,
+                temperature=0.0,
+                system_instruction=_SYSTEM_INSTRUCTION,
+                timeout_ms=25000,
+                retry_attempts=1,
+            )
+        except Exception as exc:
+            logger.warning("Gemini field extraction failed: %s", exc)
+            raise ServiceUnavailableError(
+                "Unable to extract fields from your message right now. Please try again."
+            ) from exc
+
+        if not isinstance(result.parsed, GeminiFieldExtractionOutput):
+            raise ServiceUnavailableError(
+                "Received invalid structured output from extraction service."
+            )
+        return result.parsed
+
+
+field_extraction_service = FieldExtractionService()
