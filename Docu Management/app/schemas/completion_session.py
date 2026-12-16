@@ -33,6 +33,7 @@ class CompletionValueSource(str, Enum):
     USER = "USER"
     DEFAULT = "DEFAULT"
     AI_EXTRACTED = "AI_EXTRACTED"
+    AI_INFERRED = "AI_INFERRED"
 
 
 class CompletionSessionCreateRequest(BaseModel):

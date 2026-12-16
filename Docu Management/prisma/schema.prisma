@@ -90,6 +90,7 @@ enum CompletionValueSource {
   USER
   DEFAULT
   AI_EXTRACTED
+  AI_INFERRED
 }
 
 // -----------------------------------------------------------------------------

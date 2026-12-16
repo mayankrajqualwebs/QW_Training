@@ -258,7 +258,7 @@ class CompletionSessionService:
                 }
             )
 
-        updated_session = await self.session_repo.upsert_values_and_recalculate_status(
+        updated_session, _ = await self.session_repo.upsert_values_and_recalculate_status(
             session_id=session.id,
             updates=updates,
         )
@@ -339,6 +339,9 @@ class CompletionSessionService:
         fields = getattr(session.templateVersion, "fields", None) or []
         fields_by_key = {f.key: f for f in fields}
         current_values = getattr(session, "values", None) or []
+        expected_updated_at_by_field_id = {
+            v.templateFieldId: v.updatedAt for v in current_values
+        }
 
         extraction = await self.extraction_service.extract_fields(
             message=message,
@@ -380,13 +383,17 @@ class CompletionSessionService:
 
             res = validate_field_value(field, raw_val)
             if res.status == "VALID":
+                persisted_source = (
+                    "AI_INFERRED" if source_type == "inferred" else "AI_EXTRACTED"
+                )
                 updates.append(
                     {
                         "templateFieldId": field.id,
                         "value": res.normalized_value,
                         "status": "VALID",
                         "validationError": None,
-                        "source": "AI_EXTRACTED",
+                        "source": persisted_source,
+                        "expectedUpdatedAt": expected_updated_at_by_field_id.get(field.id),
                     }
                 )
                 applied_updates.append(
@@ -407,10 +414,29 @@ class CompletionSessionService:
                 )
 
         if updates:
-            updated_session = await self.session_repo.upsert_values_and_recalculate_status(
-                session_id=session.id,
-                updates=updates,
+            updated_session, stale_field_ids = (
+                await self.session_repo.upsert_values_and_recalculate_status(
+                    session_id=session.id,
+                    updates=updates,
+                )
             )
+            if stale_field_ids:
+                stale_keys = {
+                    f.key for f in fields if f.id in stale_field_ids
+                }
+                filtered_applied = []
+                for upd in applied_updates:
+                    if upd["fieldKey"] in stale_keys:
+                        rejected_candidates.append(
+                            {
+                                "fieldKey": upd["fieldKey"],
+                                "candidateValue": upd["value"],
+                                "reason": "Field was updated concurrently by a newer request; stale candidate discarded",
+                            }
+                        )
+                    else:
+                        filtered_applied.append(upd)
+                applied_updates = filtered_applied
         else:
             updated_session = session
 

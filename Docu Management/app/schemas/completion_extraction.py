@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Any, Literal, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.schemas.completion_session import CompletionSessionResponse
 
@@ -51,6 +51,9 @@ class GeminiFieldExtractionOutput(BaseModel):
 # ---------------------------------------------------------------------------
 
 
+MAX_TOTAL_CONTEXT_CHARS = 4000
+
+
 class CompletionContextTurn(BaseModel):
     role: Literal["user", "assistant"]
     content: str = Field(..., min_length=1, max_length=2000)
@@ -62,6 +65,18 @@ class CompletionMessageRequest(BaseModel):
         default_factory=list,
         max_length=10,
     )
+
+    @field_validator("conversationContext")
+    @classmethod
+    def validate_total_context_size(
+        cls, turns: list[CompletionContextTurn]
+    ) -> list[CompletionContextTurn]:
+        total_chars = sum(len(t.content) for t in turns)
+        if total_chars > MAX_TOTAL_CONTEXT_CHARS:
+            raise ValueError(
+                f"Total conversationContext length ({total_chars}) exceeds {MAX_TOTAL_CONTEXT_CHARS} characters"
+            )
+        return turns
 
 
 class CompletionFieldUpdateOutcome(BaseModel):

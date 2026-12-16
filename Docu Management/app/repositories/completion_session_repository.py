@@ -103,6 +103,7 @@ class CompletionSessionRepository:
                 )
 
             template_version_id = str(locked_rows[0]["templateVersionId"])
+            stale_field_ids: set[str] = set()
 
             for item in updates:
                 existing = await tx.documentcompletionvalue.find_unique(
@@ -113,6 +114,15 @@ class CompletionSessionRepository:
                         }
                     }
                 )
+                if (
+                    "expectedUpdatedAt" in item
+                    and item["expectedUpdatedAt"] is not None
+                    and existing is not None
+                    and existing.updatedAt != item["expectedUpdatedAt"]
+                ):
+                    stale_field_ids.add(item["templateFieldId"])
+                    continue
+
                 payload: dict[str, Any] = {
                     "status": item["status"],
                     "source": item["source"],
@@ -143,11 +153,12 @@ class CompletionSessionRepository:
             )
             completeness = evaluate_session_completeness(fields, current_values)
 
-            return await tx.documentcompletionsession.update(
+            updated_session = await tx.documentcompletionsession.update(
                 where={"id": session_id},
                 data={"status": completeness["recommendedStatus"]},
                 include=self._SESSION_INCLUDE,
             )
+            return updated_session, stale_field_ids
 
 
 completion_session_repository = CompletionSessionRepository()
