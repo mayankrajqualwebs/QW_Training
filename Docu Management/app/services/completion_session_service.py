@@ -112,6 +112,7 @@ class CompletionSessionService:
                         if val_rec
                         else "USER"
                     ),
+                    "version": val_rec.version if val_rec else 1,
                     "updatedAt": val_rec.updatedAt if val_rec else session.updatedAt,
                 }
             )
@@ -339,8 +340,8 @@ class CompletionSessionService:
         fields = getattr(session.templateVersion, "fields", None) or []
         fields_by_key = {f.key: f for f in fields}
         current_values = getattr(session, "values", None) or []
-        expected_updated_at_by_field_id = {
-            v.templateFieldId: v.updatedAt for v in current_values
+        expected_version_by_field_id = {
+            v.templateFieldId: v.version for v in current_values
         }
 
         extraction = await self.extraction_service.extract_fields(
@@ -393,7 +394,7 @@ class CompletionSessionService:
                         "status": "VALID",
                         "validationError": None,
                         "source": persisted_source,
-                        "expectedUpdatedAt": expected_updated_at_by_field_id.get(field.id),
+                        "expectedVersion": expected_version_by_field_id.get(field.id),
                     }
                 )
                 applied_updates.append(

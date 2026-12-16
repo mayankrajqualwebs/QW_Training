@@ -513,6 +513,7 @@ model DocumentCompletionValue {
   status          CompletionValueStatus @default(MISSING)
   validationError String?
   source          CompletionValueSource @default(USER)
+  version         Int                   @default(1)
   createdAt       DateTime              @default(now())
   updatedAt       DateTime              @updatedAt
 

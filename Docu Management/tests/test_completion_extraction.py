@@ -515,3 +515,177 @@ def test_hardening_stale_concurrent_candidates_provenance_and_untrusted_context(
             json={"message": "2027-03-01"},
         )
     assert cancel_res.status_code == 409
+
+
+def test_version_based_concurrency_and_edge_cases(extraction_env):
+    from concurrent.futures import ThreadPoolExecutor
+
+    from app.repositories.completion_session_repository import (
+        completion_session_repository,
+    )
+
+    client: TestClient = extraction_env["client"]
+    proj_id = extraction_env["proj"].id
+    sess_id = _create_published_onboarding_session(client, extraction_env)
+    test_database_url = dotenv_values(".env").get("TEST_DATABASE_URL")
+
+    # 1. Initial version is 1; sequential PATCH -> 2, POST /messages -> 3
+    sess_get = client.get(
+        f"/projects/{proj_id}/completion-sessions/{sess_id}"
+    ).json()
+    by_key = {f["fieldKey"]: f for f in sess_get["fields"]}
+    assert by_key["full_name"]["version"] == 1
+    full_name_field_id = by_key["full_name"]["fieldId"]
+
+    patch_res = client.patch(
+        f"/projects/{proj_id}/completion-sessions/{sess_id}/answers",
+        json={"answers": [{"fieldKey": "full_name", "value": "First Update"}]},
+    ).json()
+    assert next(f for f in patch_res["fields"] if f["fieldKey"] == "full_name")["version"] == 2
+
+    with patch(
+        "app.services.completion.field_extraction_service.gemini_service.generate_structured",
+        new=MagicMock(
+            return_value=GeminiGenerationResult(
+                text="",
+                model="gemini-2.5-flash",
+                parsed=GeminiFieldExtractionOutput(
+                    extracted_values=[
+                        ExtractedFieldCandidate(
+                            field_key="full_name",
+                            value="Second Update",
+                            source_type="explicit",
+                        )
+                    ],
+                    message_summary="Updated name.",
+                ),
+            )
+        ),
+    ):
+        msg_res = client.post(
+            f"/projects/{proj_id}/completion-sessions/{sess_id}/messages",
+            json={"message": "My name is Second Update"},
+        ).json()
+    assert next(f for f in msg_res["session"]["fields"] if f["fieldKey"] == "full_name")["version"] == 3
+
+    # 2. Direct repository checks: expectedVersion=1 (stale) is rejected,
+    #    expectedVersion=None when row exists is rejected, and
+    #    expectedVersion=None when row is absent inserts with version=1.
+    async def _check_repo_versions():
+        from app.db.client import prisma as app_prisma
+
+        # Stale expectedVersion=1 when DB is at 3
+        _, stale1 = await completion_session_repository.upsert_values_and_recalculate_status(
+            session_id=sess_id,
+            updates=[
+                {
+                    "templateFieldId": full_name_field_id,
+                    "value": "Stale v1",
+                    "status": "VALID",
+                    "validationError": None,
+                    "source": "AI_EXTRACTED",
+                    "expectedVersion": 1,
+                }
+            ],
+        )
+        assert full_name_field_id in stale1
+
+        # expectedVersion=None when row already exists
+        _, stale_none = await completion_session_repository.upsert_values_and_recalculate_status(
+            session_id=sess_id,
+            updates=[
+                {
+                    "templateFieldId": full_name_field_id,
+                    "value": "Stale None",
+                    "status": "VALID",
+                    "validationError": None,
+                    "source": "AI_EXTRACTED",
+                    "expectedVersion": None,
+                }
+            ],
+        )
+        assert full_name_field_id in stale_none
+
+        # Delete full_name value row, then insert with expectedVersion=None -> succeeds at version=1
+        await app_prisma.documentcompletionvalue.delete(
+            where={
+                "sessionId_templateFieldId": {
+                    "sessionId": sess_id,
+                    "templateFieldId": full_name_field_id,
+                }
+            }
+        )
+        updated_sess, stale_after_del = (
+            await completion_session_repository.upsert_values_and_recalculate_status(
+                session_id=sess_id,
+                updates=[
+                    {
+                        "templateFieldId": full_name_field_id,
+                        "value": "Fresh Insert",
+                        "status": "VALID",
+                        "validationError": None,
+                        "source": "AI_EXTRACTED",
+                        "expectedVersion": None,
+                    }
+                ],
+            )
+        )
+        assert stale_after_del == set()
+        inserted = next(
+            v for v in updated_sess.values if v.templateFieldId == full_name_field_id
+        )
+        assert inserted.value == "Fresh Insert"
+        assert inserted.version == 1
+
+    client.portal.call(_check_repo_versions)
+
+    # 3. Overlapping concurrent POST /messages to different fields both succeed
+    def _post_msg(msg: str, key: str, val: str):
+        return GeminiGenerationResult(
+            text="",
+            model="gemini-2.5-flash",
+            parsed=GeminiFieldExtractionOutput(
+                extracted_values=[
+                    ExtractedFieldCandidate(
+                        field_key=key,
+                        value=val,
+                        source_type="explicit",
+                    )
+                ],
+                message_summary=f"Extracted {key}.",
+            ),
+        )
+
+    def _call_side_effect(**kwargs):
+        user_msg = kwargs["contents"].split("CURRENT_USER_MESSAGE:\n", 1)[-1]
+        if "2027-05-01" in user_msg:
+            return _post_msg(kwargs["contents"], "joining_date", "2027-05-01")
+        return _post_msg(kwargs["contents"], "contact_email", "overlap@acme.com")
+
+    with patch(
+        "app.services.completion.field_extraction_service.gemini_service.generate_structured",
+        new=MagicMock(side_effect=_call_side_effect),
+    ):
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            f1 = pool.submit(
+                client.post,
+                f"/projects/{proj_id}/completion-sessions/{sess_id}/messages",
+                json={"message": "joining_date is 2027-05-01"},
+            )
+            f2 = pool.submit(
+                client.post,
+                f"/projects/{proj_id}/completion-sessions/{sess_id}/messages",
+                json={"message": "email is overlap@acme.com"},
+            )
+            r1 = f1.result()
+            r2 = f2.result()
+
+    assert r1.status_code == 200
+    assert r2.status_code == 200
+
+    final_sess = client.get(f"/projects/{proj_id}/completion-sessions/{sess_id}").json()
+    final_by_key = {f["fieldKey"]: f for f in final_sess["fields"]}
+    assert final_by_key["joining_date"]["value"] == "2027-05-01"
+    assert final_by_key["joining_date"]["version"] == 2
+    assert final_by_key["contact_email"]["value"] == "overlap@acme.com"
+    assert final_by_key["contact_email"]["version"] == 2

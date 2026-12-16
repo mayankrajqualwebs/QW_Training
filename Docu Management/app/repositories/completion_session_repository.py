@@ -57,6 +57,7 @@ class CompletionSessionRepository:
                     "templateFieldId": item["templateFieldId"],
                     "status": item["status"],
                     "source": item["source"],
+                    "version": 1,
                 }
                 if item.get("value") is not None:
                     val_data["value"] = Json(item["value"])
@@ -114,14 +115,16 @@ class CompletionSessionRepository:
                         }
                     }
                 )
-                if (
-                    "expectedUpdatedAt" in item
-                    and item["expectedUpdatedAt"] is not None
-                    and existing is not None
-                    and existing.updatedAt != item["expectedUpdatedAt"]
-                ):
-                    stale_field_ids.add(item["templateFieldId"])
-                    continue
+                if "expectedVersion" in item:
+                    expected_ver = item["expectedVersion"]
+                    if expected_ver is None:
+                        if existing is not None:
+                            stale_field_ids.add(item["templateFieldId"])
+                            continue
+                    else:
+                        if existing is None or existing.version != expected_ver:
+                            stale_field_ids.add(item["templateFieldId"])
+                            continue
 
                 payload: dict[str, Any] = {
                     "status": item["status"],
@@ -134,6 +137,7 @@ class CompletionSessionRepository:
                     payload["value"] = Json(None)
 
                 if existing:
+                    payload["version"] = existing.version + 1
                     await tx.documentcompletionvalue.update(
                         where={"id": existing.id},
                         data=payload,
@@ -141,6 +145,7 @@ class CompletionSessionRepository:
                 else:
                     payload["sessionId"] = session_id
                     payload["templateFieldId"] = item["templateFieldId"]
+                    payload["version"] = 1
                     await tx.documentcompletionvalue.create(data=payload)
 
             # Re-read authoritative fields & values inside the locked transaction

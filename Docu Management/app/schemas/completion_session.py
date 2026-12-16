@@ -66,6 +66,7 @@ class CompletionFieldStateResponse(BaseModel):
     status: CompletionValueStatus
     validationError: Optional[str] = None
     source: CompletionValueSource
+    version: int = 1
     updatedAt: datetime
 
 
