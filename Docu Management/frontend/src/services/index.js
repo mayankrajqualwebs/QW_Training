@@ -20,5 +20,6 @@ export * from "./analyticsService";
 export * from "./healthService";
 export * from "./protectedApiService";
 export * from "./fileService";
+export * from "./smartDocumentService";
 
 export { errorMessage } from "../utils/error";

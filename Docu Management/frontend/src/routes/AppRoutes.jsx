@@ -17,6 +17,7 @@ import { AdminLayout } from "../layouts/AdminLayout";
 import { OverviewPage } from "../pages/OverviewPage";
 import { ProjectsPage } from "../pages/ProjectsPage";
 import { FilesPage } from "../pages/FilesPage";
+import { SmartDocumentsPage } from "../pages/SmartDocumentsPage";
 import { ApiKeysPage } from "../pages/ApiKeysPage";
 import { AnalyticsPage } from "../pages/AnalyticsPage";
 import { SettingsPage } from "../pages/SettingsPage";
@@ -150,6 +151,7 @@ export function AppRoutes() {
 
                 {/* Existing FilesPage serves as Documents for now */}
                 <Route path="documents" element={<FilesPage />} />
+                <Route path="smart-documents" element={<SmartDocumentsPage />} />
 
                 {/* Placeholder until AI Assistant is implemented */}
                 {/* User Workspace */}
