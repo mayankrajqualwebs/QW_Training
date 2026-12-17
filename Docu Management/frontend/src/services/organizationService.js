@@ -1,24 +1,6 @@
-// import { api } from "./api";
+import { get, patch, post, remove } from "./request";
 
-// // Organization services
-// export const organizationService = {
-//     async list() {
-//         const response = await api.get("/organizations");
-
-//         return response.data;
-//     },
-
-//     async create(data) {
-//         const response = await api.post("/organizations", data);
-
-//         return response.data;
-//     },
-// };
-
-
-import { get, post } from "./request";
-
-// Organization services
+// Organization & membership services
 export const organizationService = {
     list() {
         return get("/organizations");
@@ -26,5 +8,27 @@ export const organizationService = {
 
     create(data) {
         return post("/organizations", data);
+    },
+
+    listMembers(orgId) {
+        return get(`/organizations/${orgId}/members`);
+    },
+
+    addMember(orgId, data) {
+        return post(`/organizations/${orgId}/members`, data);
+    },
+
+    updateMemberRole(orgId, userId, data) {
+        return patch(`/organizations/${orgId}/members/${userId}`, data);
+    },
+
+    removeMember(orgId, userId) {
+        return remove(`/organizations/${orgId}/members/${userId}`);
+    },
+
+    transferOwnership(orgId, targetUserId) {
+        return post(`/organizations/${orgId}/transfer-ownership`, {
+            targetUserId,
+        });
     },
 };
