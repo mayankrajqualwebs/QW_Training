@@ -291,3 +291,7 @@ class TemplateSourceUploadResponse(BaseModel):
     versionNumber: int
     format: TemplateFormat
     detectedFields: list[str] = Field(default_factory=list)
+
+
+class TemplateDetectedFieldsResponse(BaseModel):
+    detectedFields: list[str] = Field(default_factory=list)

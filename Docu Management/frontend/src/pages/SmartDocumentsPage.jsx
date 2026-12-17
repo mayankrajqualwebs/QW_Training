@@ -29,7 +29,7 @@ export function SmartDocumentsPage() {
     const [startingSession, setStartingSession] = useState(false);
     const [showCreateModal, setShowCreateModal] = useState(false);
     const [configuringContext, setConfiguringContext] = useState(null);
-    const [detectedFieldsByTemplateId, setDetectedFieldsByTemplateId] = useState({});
+    const [detectedFieldsByVersionId, setDetectedFieldsByVersionId] = useState({});
 
     const activeProjectRef = useRef(projectId);
     const requestIdRef = useRef(0);
@@ -96,7 +96,7 @@ export function SmartDocumentsPage() {
         setSession(null);
         setShowCreateModal(false);
         setConfiguringContext(null);
-        setDetectedFieldsByTemplateId({});
+        setDetectedFieldsByVersionId({});
         setError("");
         setSuccessMessage("");
         startingSessionRef.current = false;
@@ -151,15 +151,19 @@ export function SmartDocumentsPage() {
 
     const handleTemplateCreated = (createdTemplate, detectedFields = []) => {
         setShowCreateModal(false);
-        if (Array.isArray(detectedFields) && detectedFields.length > 0) {
-            setDetectedFieldsByTemplateId((prev) => ({
-                ...prev,
-                [createdTemplate.id]: detectedFields,
-            }));
-        }
         const initialDraft = (createdTemplate.versions || []).find(
             (v) => v.status === "DRAFT"
         );
+        if (
+            initialDraft &&
+            Array.isArray(detectedFields) &&
+            detectedFields.length > 0
+        ) {
+            setDetectedFieldsByVersionId((prev) => ({
+                ...prev,
+                [initialDraft.id]: detectedFields,
+            }));
+        }
         setSuccessMessage(
             `Template "${createdTemplate.name}" created (v1 DRAFT). Configure fields below and publish when ready.`
         );
@@ -222,10 +226,17 @@ export function SmartDocumentsPage() {
     };
 
     const handleTemplatePublished = (publishedTemplate) => {
-        setDetectedFieldsByTemplateId((prev) => {
-            if (!prev[publishedTemplate.id]) return prev;
+        setDetectedFieldsByVersionId((prev) => {
+            const versionIds = (publishedTemplate.versions || []).map((v) => v.id);
+            if (publishedTemplate.publishedVersionId) {
+                versionIds.push(publishedTemplate.publishedVersionId);
+            }
+            const hasAny = versionIds.some((id) => Boolean(prev[id]));
+            if (!hasAny) return prev;
             const next = { ...prev };
-            delete next[publishedTemplate.id];
+            versionIds.forEach((id) => {
+                delete next[id];
+            });
             return next;
         });
         setConfiguringContext(null);
@@ -326,8 +337,8 @@ export function SmartDocumentsPage() {
                         template={configuringContext.template}
                         version={configuringContext.version}
                         detectedFields={
-                            detectedFieldsByTemplateId[
-                                configuringContext.template.id
+                            detectedFieldsByVersionId[
+                                configuringContext.version.id
                             ] || []
                         }
                         onBack={() => {

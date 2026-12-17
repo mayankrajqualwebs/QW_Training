@@ -1,5 +1,6 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
+    AlertTriangle,
     ArrowDown,
     ArrowLeft,
     ArrowUp,
@@ -81,13 +82,21 @@ export function TemplateFieldBuilder({
     projectId,
     template,
     version,
-    detectedFields = [],
+    detectedFields: initialDetectedFields = [],
     onBack,
     onTemplateUpdated,
     onPublished,
 }) {
     const [currentVersion, setCurrentVersion] = useState(version);
     const [loadingVersion, setLoadingVersion] = useState(false);
+
+    const [detectedFields, setDetectedFields] = useState(
+        initialDetectedFields
+    );
+    const [loadingDetected, setLoadingDetected] = useState(false);
+    const [detectedLoaded, setDetectedLoaded] = useState(
+        initialDetectedFields.length > 0
+    );
 
     const [form, setForm] = useState(EMPTY_FORM);
     const [editingFieldId, setEditingFieldId] = useState(null);
@@ -108,6 +117,49 @@ export function TemplateFieldBuilder({
         template?.status === "ARCHIVED" ||
         currentVersion?.status !== "DRAFT";
 
+    useEffect(() => {
+        if (initialDetectedFields.length > 0) {
+            return;
+        }
+        if (!projectId || !template?.id || !currentVersion?.id) {
+            return;
+        }
+
+        let cancelled = false;
+        setLoadingDetected(true);
+        smartDocumentService
+            .getVersionDetectedFields(
+                projectId,
+                template.id,
+                currentVersion.id
+            )
+            .then((res) => {
+                if (cancelled) return;
+                setDetectedFields(
+                    Array.isArray(res?.detectedFields) ? res.detectedFields : []
+                );
+                setDetectedLoaded(true);
+            })
+            .catch((err) => {
+                if (cancelled) return;
+                setError(
+                    errorMessage(
+                        err,
+                        "Failed to inspect source document placeholders"
+                    )
+                );
+            })
+            .finally(() => {
+                if (!cancelled) {
+                    setLoadingDetected(false);
+                }
+            });
+
+        return () => {
+            cancelled = true;
+        };
+    }, [projectId, template?.id, currentVersion?.id, initialDetectedFields.length]);
+
     const sortedFields = useMemo(() => {
         const list = Array.isArray(currentVersion?.fields)
             ? [...currentVersion.fields]
@@ -123,6 +175,34 @@ export function TemplateFieldBuilder({
         });
         return set;
     }, [sortedFields, format]);
+
+    const detectedSet = useMemo(() => {
+        const set = new Set();
+        detectedFields.forEach((raw) => {
+            const normalized =
+                format === "DOCX"
+                    ? formatDocxPlaceholder(raw)
+                    : String(raw || "").trim();
+            if (normalized) set.add(normalized);
+        });
+        return set;
+    }, [detectedFields, format]);
+
+    const unmappedCount = useMemo(() => {
+        let count = 0;
+        detectedSet.forEach((target) => {
+            if (!mappedSet.has(target)) count += 1;
+        });
+        return count;
+    }, [detectedSet, mappedSet]);
+
+    const invalidMappingCount = useMemo(() => {
+        if (!detectedLoaded) return 0;
+        return sortedFields.filter((f) => {
+            const val = getMappingValue(f, format).trim();
+            return !val || !detectedSet.has(val);
+        }).length;
+    }, [detectedLoaded, sortedFields, format, detectedSet]);
 
     const refreshVersionFromServer = async () => {
         setLoadingVersion(true);
@@ -489,6 +569,16 @@ export function TemplateFieldBuilder({
                     </p>
                 )}
 
+                {invalidMappingCount > 0 && !isReadOnly && (
+                    <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded px-3 py-2 flex items-center gap-1.5">
+                        <AlertTriangle size={14} />
+                        {invalidMappingCount} configured{" "}
+                        {invalidMappingCount === 1 ? "field has" : "fields have"}{" "}
+                        a mapping not found in the source document. Publishing
+                        will fail until fixed.
+                    </p>
+                )}
+
                 <Alert
                     type="success"
                     message={success}
@@ -501,40 +591,71 @@ export function TemplateFieldBuilder({
                 />
             </section>
 
-            {detectedFields.length > 0 && !isReadOnly && (
+            {!isReadOnly && (loadingDetected || detectedLoaded) && (
                 <section className="panel space-y-2">
-                    <h3 className="text-sm font-semibold">
-                        Detected Source Fields ({detectedFields.length})
-                    </h3>
-                    <p className="text-xs text-gray-600">
-                        Click an unmapped detected field to pre-fill the field
-                        configuration form.
-                    </p>
-                    <div className="flex flex-wrap gap-2">
-                        {detectedFields.map((raw) => {
-                            const normalized =
-                                format === "DOCX"
-                                    ? formatDocxPlaceholder(raw)
-                                    : String(raw).trim();
-                            const isMapped = mappedSet.has(normalized);
-                            return (
-                                <button
-                                    key={raw}
-                                    type="button"
-                                    disabled={isMapped}
-                                    onClick={() => handleUseDetectedField(raw)}
-                                    className={`text-xs px-2.5 py-1 rounded border flex items-center gap-1 ${
-                                        isMapped
-                                            ? "bg-green-50 border-green-200 text-green-700 cursor-default"
-                                            : "bg-white border-gray-300 hover:bg-gray-50 text-gray-800"
-                                    }`}
-                                >
-                                    {isMapped && <CheckCircle2 size={12} />}
-                                    <code>{normalized || raw}</code>
-                                </button>
-                            );
-                        })}
+                    <div className="flex items-center justify-between flex-wrap gap-2">
+                        <h3 className="text-sm font-semibold">
+                            Detected Source Placeholders (
+                            {detectedFields.length})
+                        </h3>
+                        {detectedLoaded && (
+                            <span className="text-xs text-gray-500">
+                                Mapped: {detectedSet.size - unmappedCount} ·
+                                Unmapped: {unmappedCount}
+                            </span>
+                        )}
                     </div>
+                    {loadingDetected ? (
+                        <p className="text-xs text-gray-500">
+                            Inspecting source document placeholders...
+                        </p>
+                    ) : detectedFields.length === 0 ? (
+                        <p className="text-xs text-gray-500">
+                            No placeholders were detected in the source
+                            document.
+                        </p>
+                    ) : (
+                        <>
+                            <p className="text-xs text-gray-600">
+                                Click an unmapped placeholder to pre-fill the
+                                field configuration form.
+                            </p>
+                            <div className="flex flex-wrap gap-2">
+                                {detectedFields.map((raw) => {
+                                    const normalized =
+                                        format === "DOCX"
+                                            ? formatDocxPlaceholder(raw)
+                                            : String(raw).trim();
+                                    const isMapped = mappedSet.has(normalized);
+                                    return (
+                                        <button
+                                            key={raw}
+                                            type="button"
+                                            disabled={isMapped}
+                                            onClick={() =>
+                                                handleUseDetectedField(raw)
+                                            }
+                                            className={`text-xs px-2.5 py-1 rounded border flex items-center gap-1 ${
+                                                isMapped
+                                                    ? "bg-green-50 border-green-200 text-green-700 cursor-default"
+                                                    : "bg-white border-gray-300 hover:bg-gray-50 text-gray-800"
+                                            }`}
+                                        >
+                                            {isMapped && (
+                                                <CheckCircle2 size={12} />
+                                            )}
+                                            <code>{normalized || raw}</code>
+                                            <span className="text-[10px] opacity-75">
+                                                {isMapped
+                                                    ? "(Mapped)"
+                                                    : "(Unmapped)"}
+                                            </span>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </>
+                    )}
                 </section>
             )}
 
@@ -583,6 +704,19 @@ export function TemplateFieldBuilder({
                                                             Required
                                                         </span>
                                                     )}
+                                                    {detectedLoaded &&
+                                                        (!mapping ||
+                                                            !detectedSet.has(
+                                                                mapping.trim()
+                                                            )) && (
+                                                            <span className="text-[11px] px-1.5 py-0.5 rounded bg-red-50 border border-red-200 text-red-700 flex items-center gap-1">
+                                                                <AlertTriangle
+                                                                    size={11}
+                                                                />
+                                                                Invalid mapping
+                                                                (not in source)
+                                                            </span>
+                                                        )}
                                                 </div>
                                                 <p className="text-xs text-gray-600">
                                                     Prompt:{" "}

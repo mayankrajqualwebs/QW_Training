@@ -11,6 +11,12 @@ export const smartDocumentService = {
         return get(`/projects/${projectId}/templates/${templateId}`);
     },
 
+    getVersionDetectedFields(projectId, templateId, versionId) {
+        return get(
+            `/projects/${projectId}/templates/${templateId}/versions/${versionId}/detected-fields`
+        );
+    },
+
     uploadTemplateSource(projectId, format, file) {
         const formData = new FormData();
         formData.append("format", format);

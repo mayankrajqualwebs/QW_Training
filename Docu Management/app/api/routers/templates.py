@@ -15,6 +15,7 @@ from app.controllers.template_controller import template_controller
 from app.core.dependencies import get_current_user
 from app.schemas.template import (
     TemplateCreateRequest,
+    TemplateDetectedFieldsResponse,
     TemplateFieldCreateRequest,
     TemplateFieldReorderRequest,
     TemplateFieldResponse,
@@ -159,6 +160,25 @@ async def create_draft_version(
         project_id=project_id,
         template_id=template_id,
         data=data,
+        user=user,
+    )
+
+
+@router.get(
+    "/{template_id}/versions/{version_id}/detected-fields",
+    response_model=TemplateDetectedFieldsResponse,
+)
+async def get_version_detected_fields(
+    project_id: str,
+    template_id: str,
+    version_id: str,
+    user=Depends(get_current_user),
+):
+    """Inspect the exact source file of a template version and return detected fields."""
+    return await template_controller.inspect_version_source(
+        project_id=project_id,
+        template_id=template_id,
+        version_id=version_id,
         user=user,
     )
 

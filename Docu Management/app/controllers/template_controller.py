@@ -74,6 +74,7 @@ class TemplateController:
         except ServiceError as exc:
             self._handle_service_error(exc)
 
+
     async def create_template(
         self,
         *,
@@ -89,6 +90,7 @@ class TemplateController:
             )
         except ServiceError as exc:
             self._handle_service_error(exc)
+
 
     async def list_templates(
         self,
@@ -106,6 +108,7 @@ class TemplateController:
         except ServiceError as exc:
             self._handle_service_error(exc)
 
+
     async def get_template(
         self,
         *,
@@ -121,6 +124,7 @@ class TemplateController:
             )
         except ServiceError as exc:
             self._handle_service_error(exc)
+
 
     async def update_template(
         self,
@@ -140,6 +144,7 @@ class TemplateController:
         except ServiceError as exc:
             self._handle_service_error(exc)
 
+
     async def archive_template(
         self,
         *,
@@ -155,6 +160,7 @@ class TemplateController:
             )
         except ServiceError as exc:
             self._handle_service_error(exc)
+
 
     async def create_draft_version(
         self,
@@ -174,6 +180,25 @@ class TemplateController:
         except ServiceError as exc:
             self._handle_service_error(exc)
 
+    async def inspect_version_source(
+        self,
+        *,
+        project_id: str,
+        template_id: str,
+        version_id: str,
+        user: Any,
+    ):
+        try:
+            return await self.service.inspect_version_source(
+                project_id=project_id,
+                template_id=template_id,
+                version_id=version_id,
+                user_id=user.id,
+            )
+        except ServiceError as exc:
+            self._handle_service_error(exc)
+
+
     async def publish_version(
         self,
         *,
@@ -191,6 +216,7 @@ class TemplateController:
             )
         except ServiceError as exc:
             self._handle_service_error(exc)
+
 
     async def add_field(
         self,
@@ -211,6 +237,7 @@ class TemplateController:
             )
         except ServiceError as exc:
             self._handle_service_error(exc)
+
 
     async def update_field(
         self,
@@ -234,6 +261,7 @@ class TemplateController:
         except ServiceError as exc:
             self._handle_service_error(exc)
 
+
     async def delete_field(
         self,
         *,
@@ -254,6 +282,7 @@ class TemplateController:
         except ServiceError as exc:
             self._handle_service_error(exc)
 
+
     async def reorder_fields(
         self,
         *,
@@ -273,6 +302,7 @@ class TemplateController:
             )
         except ServiceError as exc:
             self._handle_service_error(exc)
+
 
 
 template_controller = TemplateController()

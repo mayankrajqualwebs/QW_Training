@@ -635,6 +635,42 @@ class TemplateService:
             ],
         }
 
+    async def inspect_version_source(
+        self,
+        *,
+        project_id: str,
+        template_id: str,
+        version_id: str,
+        user_id: str,
+    ) -> dict[str, Any]:
+        """Download the exact source FileVersion for a template version and return detected fields."""
+        _, membership = await self._get_project_and_membership(
+            project_id, user_id
+        )
+        self._require_manager(membership)
+
+        template = await self._get_template_in_project(project_id, template_id)
+        version = await self.template_repo.get_version_by_id(version_id)
+        if not version or version.templateId != template.id:
+            raise NotFoundError("Template version not found")
+
+        source_fv = getattr(version, "sourceFileVersion", None)
+        if not source_fv or not getattr(source_fv, "objectKey", None):
+            raise NotFoundError(
+                "Source file version not found for template version"
+            )
+
+        try:
+            content = await self.storage.get_file_content(source_fv.objectKey)
+        except Exception as exc:
+            raise ServiceUnavailableError(
+                "Unable to retrieve source template file from storage"
+            ) from exc
+
+        fmt = getattr(template.format, "value", template.format)
+        detected_fields = inspect_template_document(content, fmt)
+        return {"detectedFields": detected_fields}
+
     async def _verify_mappings_against_source_document(
         self,
         template: Any,

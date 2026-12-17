@@ -636,3 +636,170 @@ def test_publish_time_s3_mapping_verification_and_failure_cases(api_env):
 
     after_files, after_fvs = asyncio.run(_count_files_and_versions())
     assert (after_files, after_fvs) == (before_files, before_fvs)
+
+
+def test_get_version_detected_fields_and_permissions(api_env):
+    import asyncio
+
+    client: TestClient = api_env["client"]
+    proj1_id = api_env["proj1"].id
+    proj2_id = api_env["proj2"].id
+    test_database_url = dotenv_values(".env").get("TEST_DATABASE_URL")
+
+    docx_bytes = _make_docx_bytes(
+        "Hello {{employee_name}}, contact {{contact_no}} on {{start_date}}"
+    )
+    pdf_bytes = _make_fillable_pdf_bytes(["FullName", "EmailAddress"])
+
+    with patch(
+        "app.services.template_service.storage_service.upload_file_content",
+        new=AsyncMock(return_value=None),
+    ):
+        up_docx = client.post(
+            f"/projects/{proj1_id}/templates/upload-source",
+            data={"format": "DOCX"},
+            files={"file": ("offer.docx", docx_bytes, DOCX_CT)},
+        ).json()
+        up_pdf = client.post(
+            f"/projects/{proj1_id}/templates/upload-source",
+            data={"format": "FILLABLE_PDF"},
+            files={"file": ("intake.pdf", pdf_bytes, PDF_CT)},
+        ).json()
+
+    docx_tpl = client.post(
+        f"/projects/{proj1_id}/templates",
+        json={
+            "name": "DOCX Detected Test",
+            "format": "DOCX",
+            "sourceFileVersionId": up_docx["fileVersionId"],
+        },
+    ).json()
+    docx_v1 = docx_tpl["versions"][0]["id"]
+
+    pdf_tpl = client.post(
+        f"/projects/{proj1_id}/templates",
+        json={
+            "name": "PDF Detected Test",
+            "format": "FILLABLE_PDF",
+            "sourceFileVersionId": up_pdf["fileVersionId"],
+        },
+    ).json()
+    pdf_v1 = pdf_tpl["versions"][0]["id"]
+
+    async def _count_files_and_versions():
+        db = Prisma(datasource={"url": test_database_url})
+        await db.connect()
+        try:
+            files = await db.projectfile.count(where={"projectId": proj1_id})
+            fvs = await db.fileversion.count(
+                where={"file": {"projectId": proj1_id}}
+            )
+            return files, fvs
+        finally:
+            await db.disconnect()
+
+    before_files, before_fvs = asyncio.run(_count_files_and_versions())
+
+    # 1. OWNER can inspect DOCX & PDF versions without DB/S3 mutations
+    upload_mock = AsyncMock()
+    with patch(
+        "app.services.template_service.storage_service.get_file_content",
+        new=AsyncMock(return_value=docx_bytes),
+    ), patch(
+        "app.services.template_service.storage_service.upload_file_content",
+        new=upload_mock,
+    ):
+        res_owner_docx = client.get(
+            f"/projects/{proj1_id}/templates/{docx_tpl['id']}/versions/{docx_v1}/detected-fields"
+        )
+    assert res_owner_docx.status_code == 200
+    assert res_owner_docx.json()["detectedFields"] == [
+        "{{employee_name}}",
+        "{{contact_no}}",
+        "{{start_date}}",
+    ]
+    assert upload_mock.await_count == 0
+
+    with patch(
+        "app.services.template_service.storage_service.get_file_content",
+        new=AsyncMock(return_value=pdf_bytes),
+    ):
+        res_owner_pdf = client.get(
+            f"/projects/{proj1_id}/templates/{pdf_tpl['id']}/versions/{pdf_v1}/detected-fields"
+        )
+    assert res_owner_pdf.status_code == 200
+    assert res_owner_pdf.json()["detectedFields"] == ["FullName", "EmailAddress"]
+
+    after_files, after_fvs = asyncio.run(_count_files_and_versions())
+    assert (after_files, after_fvs) == (before_files, before_fvs)
+
+    # 2. Organization ADMIN can inspect
+    api_env["current_user"] = api_env["admin"]
+    with patch(
+        "app.services.template_service.storage_service.get_file_content",
+        new=AsyncMock(return_value=docx_bytes),
+    ):
+        res_admin = client.get(
+            f"/projects/{proj1_id}/templates/{docx_tpl['id']}/versions/{docx_v1}/detected-fields"
+        )
+    assert res_admin.status_code == 200
+
+    # 3. DEVELOPER, VIEWER, and Platform ADMIN without org membership are rejected (403)
+    for role_key in ("dev", "viewer", "platform_admin"):
+        api_env["current_user"] = api_env[role_key]
+        res_denied = client.get(
+            f"/projects/{proj1_id}/templates/{docx_tpl['id']}/versions/{docx_v1}/detected-fields"
+        )
+        assert res_denied.status_code == 403
+
+    # 4. Cross-org project -> 403; wrong template / version combinations -> 404
+    api_env["current_user"] = api_env["owner"]
+    assert (
+        client.get(
+            f"/projects/{proj2_id}/templates/{docx_tpl['id']}/versions/{docx_v1}/detected-fields"
+        ).status_code
+        == 403
+    )
+    assert (
+        client.get(
+            f"/projects/{proj1_id}/templates/nonexistent-tpl/versions/{docx_v1}/detected-fields"
+        ).status_code
+        == 404
+    )
+    assert (
+        client.get(
+            f"/projects/{proj1_id}/templates/{docx_tpl['id']}/versions/{pdf_v1}/detected-fields"
+        ).status_code
+        == 404
+    )
+
+    # 5. S3 download failure -> 503
+    with patch(
+        "app.services.template_service.storage_service.get_file_content",
+        new=AsyncMock(side_effect=RuntimeError("S3 unavailable")),
+    ):
+        res_s3_err = client.get(
+            f"/projects/{proj1_id}/templates/{docx_tpl['id']}/versions/{docx_v1}/detected-fields"
+        )
+    assert res_s3_err.status_code == 503
+
+    # 6. Publishing still rejects nonexistent mappings
+    client.post(
+        f"/projects/{proj1_id}/templates/{docx_tpl['id']}/versions/{docx_v1}/fields",
+        json={
+            "key": "nonexistent_field",
+            "label": "Nonexistent",
+            "fieldType": "TEXT",
+            "questionPrompt": "Missing?",
+            "documentMapping": {"placeholder": "missing_placeholder"},
+        },
+    )
+    with patch(
+        "app.services.template_service.storage_service.get_file_content",
+        new=AsyncMock(return_value=docx_bytes),
+    ):
+        res_pub_fail = client.post(
+            f"/projects/{proj1_id}/templates/{docx_tpl['id']}/versions/{docx_v1}/publish"
+        )
+    assert res_pub_fail.status_code == 422
+    assert "{{missing_placeholder}}" in res_pub_fail.json()["detail"]
