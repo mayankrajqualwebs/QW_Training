@@ -7,8 +7,10 @@ template-version pinning, and deterministic field validation.
 
 from __future__ import annotations
 
+from datetime import date
+import re
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, Optional
 
 from app.repositories.completion_session_repository import (
     CompletionSessionRepository,
@@ -32,6 +34,32 @@ from app.services.exceptions import (
     NotFoundError,
     ValidationError,
 )
+
+
+_MONTH_NAME_MAP = {
+    "jan": 1, "january": 1,
+    "feb": 2, "february": 2,
+    "mar": 3, "march": 3,
+    "apr": 4, "april": 4,
+    "may": 5,
+    "jun": 6, "june": 6,
+    "jul": 7, "july": 7,
+    "aug": 8, "august": 8,
+    "sep": 9, "sept": 9, "september": 9,
+    "oct": 10, "october": 10,
+    "nov": 11, "november": 11,
+    "dec": 12, "december": 12,
+}
+_MONTH_NAMES_PATTERN = "|".join(_MONTH_NAME_MAP.keys())
+_TEXT_DATE_MDY_RE = re.compile(
+    rf"\b({_MONTH_NAMES_PATTERN})\s+(\d{{1,2}})(?:st|nd|rd|th)?\s*,?\s*(\d{{4}})\b",
+    re.IGNORECASE,
+)
+_TEXT_DATE_DMY_RE = re.compile(
+    rf"\b(\d{{1,2}})(?:st|nd|rd|th)?\s+({_MONTH_NAMES_PATTERN})\s*,?\s*(\d{{4}})\b",
+    re.IGNORECASE,
+)
+_AMBIGUOUS_NUMERIC_DATE_RE = re.compile(r"\b(\d{1,2})[/-](\d{1,2})[/-](\d{4})\b")
 
 
 class CompletionSessionService:
@@ -316,6 +344,102 @@ class CompletionSessionService:
                 }
         return None
 
+    @staticmethod
+    def _verify_candidate_evidence(
+        field: Any,
+        candidate_value: Any,
+        raw_evidence: Optional[str],
+        user_message: str,
+    ) -> Optional[str]:
+        """
+        Deterministically verify that raw_evidence is non-empty, appears in
+        user_message, and genuinely supports candidate_value without silent
+        AI repairs or inventions.
+        """
+        evidence = (raw_evidence or "").strip()
+        if not evidence:
+            return f"Missing supporting evidence in message for '{field.key}'"
+
+        if evidence.lower() not in (user_message or "").lower():
+            return f"Supporting evidence for '{field.key}' was not found in the current message"
+
+        field_type = getattr(field.fieldType, "value", field.fieldType)
+        cand_str = str(candidate_value).strip()
+
+        if field_type == "EMAIL":
+            if cand_str.lower() not in evidence.lower():
+                return (
+                    f"Email '{cand_str}' does not match the exact value provided in '{evidence}'"
+                )
+
+        elif field_type == "PHONE":
+            cand_digits = re.sub(r"\D", "", cand_str)
+            ev_digits = re.sub(r"\D", "", evidence)
+            if not cand_digits or cand_digits != ev_digits:
+                return (
+                    f"Phone '{cand_str}' does not match the digits provided in '{evidence}'"
+                )
+
+        elif field_type == "NUMBER":
+            try:
+                cand_num = float(cand_str)
+            except ValueError:
+                return None  # Let validate_field_value report invalid number
+            ev_nums = [
+                float(m.group(0))
+                for m in re.finditer(r"[+-]?\d+(?:\.\d+)?", evidence)
+            ]
+            if not any(n == cand_num for n in ev_nums):
+                return (
+                    f"Number '{cand_str}' does not match any number in '{evidence}'"
+                )
+
+        elif field_type == "DATE":
+            try:
+                cand_date = date.fromisoformat(cand_str)
+            except ValueError:
+                return None  # Let validate_field_value report invalid date
+
+            unambiguous_dates: set[date] = set()
+            for iso_match in re.findall(r"\b\d{4}-\d{2}-\d{2}\b", evidence):
+                try:
+                    unambiguous_dates.add(date.fromisoformat(iso_match))
+                except ValueError:
+                    pass
+
+            for m_str, d_str, y_str in _TEXT_DATE_MDY_RE.findall(evidence):
+                month = _MONTH_NAME_MAP.get(m_str.lower())
+                if month:
+                    try:
+                        unambiguous_dates.add(date(int(y_str), month, int(d_str)))
+                    except ValueError:
+                        pass
+
+            for d_str, m_str, y_str in _TEXT_DATE_DMY_RE.findall(evidence):
+                month = _MONTH_NAME_MAP.get(m_str.lower())
+                if month:
+                    try:
+                        unambiguous_dates.add(date(int(y_str), month, int(d_str)))
+                    except ValueError:
+                        pass
+
+            if cand_date in unambiguous_dates:
+                return None
+
+            # Detect ambiguous numeric slash/dash dates (e.g. 12/01/2026)
+            for p1_str, p2_str, _ in _AMBIGUOUS_NUMERIC_DATE_RE.findall(evidence):
+                p1, p2 = int(p1_str), int(p2_str)
+                if p1 != p2 and p1 <= 12 and p2 <= 12:
+                    return (
+                        f"AMBIGUOUS_DATE: Numeric date '{evidence}' is ambiguous (MM/DD vs DD/MM); please clarify using YYYY-MM-DD or month name"
+                    )
+
+            return (
+                f"Date '{cand_str}' is not supported by an unambiguous complete date in '{evidence}'"
+            )
+
+        return None
+
     async def process_message(
         self,
         *,
@@ -352,16 +476,18 @@ class CompletionSessionService:
         )
 
         # Combine extracted_values and corrections (corrections take precedence per key)
-        candidate_map: dict[str, tuple[Any, str, str]] = {}
+        candidate_map: dict[str, tuple[Any, str, str, str]] = {}
         for item in extraction.extracted_values:
             candidate_map[item.field_key] = (
                 item.value,
+                item.raw_evidence,
                 "extracted",
                 item.source_type,
             )
         for corr in extraction.corrections:
             candidate_map[corr.field_key] = (
                 corr.proposed_value,
+                corr.raw_evidence,
                 "corrected",
                 "explicit",
             )
@@ -370,7 +496,7 @@ class CompletionSessionService:
         applied_updates: list[dict[str, Any]] = []
         rejected_candidates: list[dict[str, Any]] = []
 
-        for field_key, (raw_val, change_type, source_type) in candidate_map.items():
+        for field_key, (raw_val, raw_evidence, change_type, source_type) in candidate_map.items():
             field = fields_by_key.get(field_key)
             if not field:
                 rejected_candidates.append(
@@ -378,6 +504,22 @@ class CompletionSessionService:
                         "fieldKey": field_key,
                         "candidateValue": raw_val,
                         "reason": "Unknown field key for this template version",
+                    }
+                )
+                continue
+
+            evidence_err = self._verify_candidate_evidence(
+                field=field,
+                candidate_value=raw_val,
+                raw_evidence=raw_evidence,
+                user_message=message,
+            )
+            if evidence_err:
+                rejected_candidates.append(
+                    {
+                        "fieldKey": field.key,
+                        "candidateValue": raw_val,
+                        "reason": evidence_err,
                     }
                 )
                 continue
@@ -449,6 +591,16 @@ class CompletionSessionService:
             for a in extraction.ambiguous_fields
             if a.field_key in fields_by_key
         ]
+        ambiguous_keys = {a["fieldKey"] for a in ambiguous_fields}
+        for rej in rejected_candidates:
+            reason = str(rej.get("reason", ""))
+            if reason.startswith("AMBIGUOUS_DATE:") and rej["fieldKey"] not in ambiguous_keys:
+                clean_reason = reason.removeprefix("AMBIGUOUS_DATE:").strip()
+                rej["reason"] = clean_reason
+                ambiguous_fields.append(
+                    {"fieldKey": rej["fieldKey"], "reason": clean_reason}
+                )
+                ambiguous_keys.add(rej["fieldKey"])
 
         return {
             "session": serialized,

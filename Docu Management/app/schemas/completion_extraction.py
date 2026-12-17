@@ -22,6 +22,7 @@ from app.schemas.completion_session import CompletionSessionResponse
 class ExtractedFieldCandidate(BaseModel):
     field_key: str
     value: str
+    raw_evidence: str = Field(..., min_length=1)
     source_type: Literal["explicit", "inferred"] = "explicit"
 
 
@@ -33,6 +34,7 @@ class AmbiguousFieldCandidate(BaseModel):
 class CorrectionFieldCandidate(BaseModel):
     field_key: str
     proposed_value: str
+    raw_evidence: str = Field(..., min_length=1)
     reason: str = ""
 
 

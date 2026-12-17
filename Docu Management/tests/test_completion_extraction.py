@@ -197,8 +197,8 @@ def test_conversational_extraction_corrections_ambiguities_and_failures(extracti
     # 1. Multi-field partial extraction (full_name + department)
     out1 = GeminiFieldExtractionOutput(
         extracted_values=[
-            ExtractedFieldCandidate(field_key="full_name", value="Jane Doe", source_type="explicit"),
-            ExtractedFieldCandidate(field_key="department", value="Engineering", source_type="explicit"),
+            ExtractedFieldCandidate(field_key="full_name", value="Jane Doe", raw_evidence="Jane Doe", source_type="explicit"),
+            ExtractedFieldCandidate(field_key="department", value="Engineering", raw_evidence="Engineering", source_type="explicit"),
         ],
         unaddressed_field_keys=["joining_date", "contact_email"],
         message_summary="User provided their name and department.",
@@ -222,7 +222,7 @@ def test_conversational_extraction_corrections_ambiguities_and_failures(extracti
     # 2. Ambiguous date + valid email (no guessing on ambiguous date; existing values preserved)
     out2 = GeminiFieldExtractionOutput(
         extracted_values=[
-            ExtractedFieldCandidate(field_key="contact_email", value="jane@acme.com", source_type="explicit"),
+            ExtractedFieldCandidate(field_key="contact_email", value="jane@acme.com", raw_evidence="jane@acme.com", source_type="explicit"),
         ],
         ambiguous_fields=[
             AmbiguousFieldCandidate(
@@ -256,13 +256,14 @@ def test_conversational_extraction_corrections_ambiguities_and_failures(extracti
     #    - unknown_hallucinated_key -> rejected safely
     out3 = GeminiFieldExtractionOutput(
         extracted_values=[
-            ExtractedFieldCandidate(field_key="contact_email", value="not-an-email", source_type="explicit"),
-            ExtractedFieldCandidate(field_key="unknown_hallucinated_key", value="foo", source_type="inferred"),
+            ExtractedFieldCandidate(field_key="contact_email", value="not-an-email", raw_evidence="Finance", source_type="explicit"),
+            ExtractedFieldCandidate(field_key="unknown_hallucinated_key", value="foo", raw_evidence="Finance", source_type="inferred"),
         ],
         corrections=[
             CorrectionFieldCandidate(
                 field_key="department",
                 proposed_value="Finance",
+                raw_evidence="Finance",
                 reason="User corrected department to Finance",
             )
         ],
@@ -313,7 +314,7 @@ def test_conversational_extraction_corrections_ambiguities_and_failures(extracti
     extraction_env["current_user"] = extraction_env["viewer"]
     out4 = GeminiFieldExtractionOutput(
         extracted_values=[
-            ExtractedFieldCandidate(field_key="joining_date", value="2027-02-01", source_type="explicit"),
+            ExtractedFieldCandidate(field_key="joining_date", value="2027-02-01", raw_evidence="2027-02-01", source_type="explicit"),
         ],
         message_summary="User provided joining date.",
     )
@@ -401,6 +402,7 @@ def test_hardening_stale_concurrent_candidates_provenance_and_untrusted_context(
                     ExtractedFieldCandidate(
                         field_key="department",
                         value="Legal",
+                        raw_evidence="Same team as always.",
                         source_type="inferred",
                     )
                 ],
@@ -447,11 +449,13 @@ def test_hardening_stale_concurrent_candidates_provenance_and_untrusted_context(
                     ExtractedFieldCandidate(
                         field_key="full_name",
                         value="Request A Older Name",
+                        raw_evidence="Request A Older Name",
                         source_type="explicit",
                     ),
                     ExtractedFieldCandidate(
                         field_key="contact_email",
                         value="alice@acme.com",
+                        raw_evidence="alice@acme.com",
                         source_type="explicit",
                     ),
                 ],
@@ -499,6 +503,7 @@ def test_hardening_stale_concurrent_candidates_provenance_and_untrusted_context(
                     ExtractedFieldCandidate(
                         field_key="joining_date",
                         value="2027-03-01",
+                        raw_evidence="2027-03-01",
                         source_type="explicit",
                     )
                 ],
@@ -554,6 +559,7 @@ def test_version_based_concurrency_and_edge_cases(extraction_env):
                         ExtractedFieldCandidate(
                             field_key="full_name",
                             value="Second Update",
+                            raw_evidence="Second Update",
                             source_type="explicit",
                         )
                     ],
@@ -649,6 +655,7 @@ def test_version_based_concurrency_and_edge_cases(extraction_env):
                     ExtractedFieldCandidate(
                         field_key=key,
                         value=val,
+                        raw_evidence=val,
                         source_type="explicit",
                     )
                 ],
@@ -689,3 +696,269 @@ def test_version_based_concurrency_and_edge_cases(extraction_env):
     assert final_by_key["joining_date"]["version"] == 2
     assert final_by_key["contact_email"]["value"] == "overlap@acme.com"
     assert final_by_key["contact_email"]["version"] == 2
+
+
+def test_evidence_grounding_prevents_silent_repairs_and_hallucinations(
+    extraction_env,
+):
+    client: TestClient = extraction_env["client"]
+    proj_id = extraction_env["proj"].id
+    sess_id = _create_published_onboarding_session(client, extraction_env)
+
+    # Seed a valid email first
+    seed_res = client.patch(
+        f"/projects/{proj_id}/completion-sessions/{sess_id}/answers",
+        json={"answers": [{"fieldKey": "contact_email", "value": "valid@acme.com"}]},
+    )
+    assert seed_res.status_code == 200
+
+    # 1. Malformed email silently repaired by Gemini ("priya-at-example" -> "priya@example.com")
+    #    must be rejected and preserve "valid@acme.com"
+    repaired_out = GeminiFieldExtractionOutput(
+        extracted_values=[
+            ExtractedFieldCandidate(
+                field_key="contact_email",
+                value="priya@example.com",
+                raw_evidence="priya-at-example",
+                source_type="explicit",
+            )
+        ],
+        message_summary="Extracted email.",
+    )
+    with patch(
+        "app.services.completion.field_extraction_service.gemini_service.generate_structured",
+        new=MagicMock(
+            return_value=GeminiGenerationResult(
+                text="", model="gemini-2.5-flash", parsed=repaired_out
+            )
+        ),
+    ):
+        r1 = client.post(
+            f"/projects/{proj_id}/completion-sessions/{sess_id}/messages",
+            json={"message": "Her email is priya-at-example. Please use that."},
+        )
+    assert r1.status_code == 200
+    d1 = r1.json()
+    assert d1["appliedUpdates"] == []
+    assert d1["rejectedCandidates"][0]["fieldKey"] == "contact_email"
+    by_key1 = {f["fieldKey"]: f for f in d1["session"]["fields"]}
+    assert by_key1["contact_email"]["value"] == "valid@acme.com"
+
+    # 2. Historical context-only factual value + fabricated evidence + date mismatch -> all rejected
+    hallucinated_out = GeminiFieldExtractionOutput(
+        extracted_values=[
+            ExtractedFieldCandidate(
+                field_key="full_name",
+                value="Historical Name",
+                raw_evidence="Historical Name",
+                source_type="explicit",
+            ),
+            ExtractedFieldCandidate(
+                field_key="joining_date",
+                value="2027-01-01",
+                raw_evidence="2026-12-01",
+                source_type="explicit",
+            ),
+        ],
+        message_summary="Extracted name and date.",
+    )
+    with patch(
+        "app.services.completion.field_extraction_service.gemini_service.generate_structured",
+        new=MagicMock(
+            return_value=GeminiGenerationResult(
+                text="", model="gemini-2.5-flash", parsed=hallucinated_out
+            )
+        ),
+    ):
+        r2 = client.post(
+            f"/projects/{proj_id}/completion-sessions/{sess_id}/messages",
+            json={
+                "message": "Start date is 2026-12-01.",
+                "conversationContext": [
+                    {"role": "user", "content": "My name is Historical Name."}
+                ],
+            },
+        )
+    assert r2.status_code == 200
+    d2 = r2.json()
+    assert d2["appliedUpdates"] == []
+    assert {r["fieldKey"] for r in d2["rejectedCandidates"]} == {
+        "full_name",
+        "joining_date",
+    }
+
+    # 3. Valid email extracted unchanged -> accepted
+    valid_out = GeminiFieldExtractionOutput(
+        extracted_values=[
+            ExtractedFieldCandidate(
+                field_key="contact_email",
+                value="priya@example.com",
+                raw_evidence="priya@example.com",
+                source_type="explicit",
+            )
+        ],
+        message_summary="Updated email.",
+    )
+    with patch(
+        "app.services.completion.field_extraction_service.gemini_service.generate_structured",
+        new=MagicMock(
+            return_value=GeminiGenerationResult(
+                text="", model="gemini-2.5-flash", parsed=valid_out
+            )
+        ),
+    ):
+        r3 = client.post(
+            f"/projects/{proj_id}/completion-sessions/{sess_id}/messages",
+            json={"message": "Actually use priya@example.com."},
+        )
+    assert r3.status_code == 200
+    assert r3.json()["appliedUpdates"][0]["fieldKey"] == "contact_email"
+    by_key3 = {f["fieldKey"]: f for f in r3.json()["session"]["fields"]}
+    assert by_key3["contact_email"]["value"] == "priya@example.com"
+
+
+def test_date_evidence_verification_and_ambiguity_preservation(extraction_env):
+    client: TestClient = extraction_env["client"]
+    proj_id = extraction_env["proj"].id
+    sess_id = _create_published_onboarding_session(client, extraction_env)
+
+    # 1. "February 1, 2027" -> "2027-02-01" accepted
+    out_ok = GeminiFieldExtractionOutput(
+        extracted_values=[
+            ExtractedFieldCandidate(
+                field_key="joining_date",
+                value="2027-02-01",
+                raw_evidence="February 1, 2027",
+                source_type="explicit",
+            )
+        ],
+        message_summary="Extracted joining date.",
+    )
+    with patch(
+        "app.services.completion.field_extraction_service.gemini_service.generate_structured",
+        new=MagicMock(
+            return_value=GeminiGenerationResult(
+                text="", model="gemini-2.5-flash", parsed=out_ok
+            )
+        ),
+    ):
+        r_ok = client.post(
+            f"/projects/{proj_id}/completion-sessions/{sess_id}/messages",
+            json={"message": "Joining date is February 1, 2027."},
+        )
+    assert r_ok.status_code == 200
+    assert r_ok.json()["appliedUpdates"][0]["value"] == "2027-02-01"
+
+    # 2. "February 1, 2027" -> "2027-01-02" (swapped month/day) rejected; existing value preserved
+    out_swap = GeminiFieldExtractionOutput(
+        corrections=[
+            CorrectionFieldCandidate(
+                field_key="joining_date",
+                proposed_value="2027-01-02",
+                raw_evidence="February 1, 2027",
+                reason="Correction",
+            )
+        ],
+        message_summary="Attempted date correction.",
+    )
+    with patch(
+        "app.services.completion.field_extraction_service.gemini_service.generate_structured",
+        new=MagicMock(
+            return_value=GeminiGenerationResult(
+                text="", model="gemini-2.5-flash", parsed=out_swap
+            )
+        ),
+    ):
+        r_swap = client.post(
+            f"/projects/{proj_id}/completion-sessions/{sess_id}/messages",
+            json={"message": "Actually February 1, 2027."},
+        )
+    assert r_swap.status_code == 200
+    assert r_swap.json()["appliedUpdates"] == []
+    assert r_swap.json()["rejectedCandidates"][0]["fieldKey"] == "joining_date"
+    assert (
+        next(
+            f
+            for f in r_swap.json()["session"]["fields"]
+            if f["fieldKey"] == "joining_date"
+        )["value"]
+        == "2027-02-01"
+    )
+
+    # 3. "12/01/2026" -> triggers clarification (ambiguousFields) & preserves 2027-02-01
+    out_amb = GeminiFieldExtractionOutput(
+        corrections=[
+            CorrectionFieldCandidate(
+                field_key="joining_date",
+                proposed_value="2026-12-01",
+                raw_evidence="12/01/2026",
+                reason="Numeric date",
+            )
+        ],
+        message_summary="Numeric date provided.",
+    )
+    with patch(
+        "app.services.completion.field_extraction_service.gemini_service.generate_structured",
+        new=MagicMock(
+            return_value=GeminiGenerationResult(
+                text="", model="gemini-2.5-flash", parsed=out_amb
+            )
+        ),
+    ):
+        r_amb = client.post(
+            f"/projects/{proj_id}/completion-sessions/{sess_id}/messages",
+            json={"message": "Change it to 12/01/2026."},
+        )
+    assert r_amb.status_code == 200
+    assert r_amb.json()["appliedUpdates"] == []
+    assert [a["fieldKey"] for a in r_amb.json()["ambiguousFields"]] == [
+        "joining_date"
+    ]
+    assert (
+        next(
+            f
+            for f in r_amb.json()["session"]["fields"]
+            if f["fieldKey"] == "joining_date"
+        )["value"]
+        == "2027-02-01"
+    )
+
+    # 4. Month-only "February 2027" & relative "next month" -> rejected, 2027-02-01 preserved
+    for msg, ev, cand in [
+        ("Start in February 2027.", "February 2027", "2027-02-15"),
+        ("She might join next month.", "next month", "2027-03-01"),
+    ]:
+        out_vague = GeminiFieldExtractionOutput(
+            corrections=[
+                CorrectionFieldCandidate(
+                    field_key="joining_date",
+                    proposed_value=cand,
+                    raw_evidence=ev,
+                    reason="Inferred date",
+                )
+            ],
+            message_summary="Vague date.",
+        )
+        with patch(
+            "app.services.completion.field_extraction_service.gemini_service.generate_structured",
+            new=MagicMock(
+                return_value=GeminiGenerationResult(
+                    text="", model="gemini-2.5-flash", parsed=out_vague
+                )
+            ),
+        ):
+            r_vague = client.post(
+                f"/projects/{proj_id}/completion-sessions/{sess_id}/messages",
+                json={"message": msg},
+            )
+        assert r_vague.status_code == 200
+        assert r_vague.json()["appliedUpdates"] == []
+        assert r_vague.json()["rejectedCandidates"][0]["fieldKey"] == "joining_date"
+        assert (
+            next(
+                f
+                for f in r_vague.json()["session"]["fields"]
+                if f["fieldKey"] == "joining_date"
+            )["value"]
+            == "2027-02-01"
+        )
