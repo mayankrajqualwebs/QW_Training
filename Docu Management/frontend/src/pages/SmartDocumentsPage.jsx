@@ -6,17 +6,27 @@ import { Alert } from "../components/Alert";
 import { EmptyMessage } from "../components/EmptyMessage";
 import { TemplateSelector } from "../features/smartDocuments/TemplateSelector";
 import { CompletionWorkspace } from "../features/smartDocuments/CompletionWorkspace";
+import { TemplateManagementDashboard } from "../features/smartDocuments/TemplateManagementDashboard";
+import { CreateTemplateModal } from "../features/smartDocuments/CreateTemplateModal";
 
 export function SmartDocumentsPage() {
-    const { projectId, selectedProject } = useWorkspace();
+    const { projectId, selectedProject, selectedOrganization } = useWorkspace();
+    const canManageTemplates =
+        selectedOrganization?.role === "OWNER" ||
+        selectedOrganization?.role === "ADMIN";
+
+    const [activeMode, setActiveMode] = useState("use"); // "use" | "manage"
+    const [statusFilter, setStatusFilter] = useState("ALL");
 
     const [templates, setTemplates] = useState([]);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState("");
+    const [successMessage, setSuccessMessage] = useState("");
 
     const [selectedTemplate, setSelectedTemplate] = useState(null);
     const [session, setSession] = useState(null);
     const [startingSession, setStartingSession] = useState(false);
+    const [showCreateModal, setShowCreateModal] = useState(false);
 
     const activeProjectRef = useRef(projectId);
     const requestIdRef = useRef(0);
@@ -38,11 +48,16 @@ export function SmartDocumentsPage() {
 
         const reqProjectId = projectId;
         const reqId = ++requestIdRef.current;
+        const filterArg =
+            canManageTemplates && activeMode === "manage" ? statusFilter : null;
         setLoading(true);
         setError("");
 
         try {
-            const data = await smartDocumentService.listTemplates(reqProjectId);
+            const data = await smartDocumentService.listTemplates(
+                reqProjectId,
+                filterArg
+            );
             if (
                 !isMountedRef.current ||
                 activeProjectRef.current !== reqProjectId ||
@@ -69,18 +84,26 @@ export function SmartDocumentsPage() {
                 setLoading(false);
             }
         }
-    }, [projectId]);
+    }, [projectId, canManageTemplates, activeMode, statusFilter]);
 
     useEffect(() => {
         activeProjectRef.current = projectId;
         requestIdRef.current += 1;
         setSelectedTemplate(null);
         setSession(null);
+        setShowCreateModal(false);
         setError("");
+        setSuccessMessage("");
         startingSessionRef.current = false;
         setStartingSession(false);
+        if (!canManageTemplates) {
+            setActiveMode("use");
+        }
+    }, [projectId, canManageTemplates]);
+
+    useEffect(() => {
         loadTemplates();
-    }, [projectId, loadTemplates]);
+    }, [loadTemplates]);
 
     const handleStartSession = async (template) => {
         if (!projectId || !template || startingSessionRef.current) {
@@ -121,6 +144,14 @@ export function SmartDocumentsPage() {
         }
     };
 
+    const handleTemplateCreated = (createdTemplate) => {
+        setShowCreateModal(false);
+        setSuccessMessage(
+            `Template "${createdTemplate.name}" created (v1 DRAFT). Field configuration will be available in the next slice.`
+        );
+        loadTemplates();
+    };
+
     if (!projectId) {
         return (
             <section className="panel">
@@ -128,6 +159,8 @@ export function SmartDocumentsPage() {
             </section>
         );
     }
+
+    const effectiveMode = canManageTemplates ? activeMode : "use";
 
     return (
         <div className="space-y-4">
@@ -140,18 +173,51 @@ export function SmartDocumentsPage() {
                             <strong>{selectedProject?.name || projectId}</strong>
                         </p>
                     </div>
-                    <button
-                        type="button"
-                        className="btn btn-secondary"
-                        onClick={loadTemplates}
-                        disabled={loading || startingSession}
-                    >
-                        <RefreshCw size={15} />
-                        Refresh
-                    </button>
+                    <div className="flex items-center gap-2 flex-wrap">
+                        {canManageTemplates && !session && (
+                            <div className="flex items-center gap-1 mr-2">
+                                <button
+                                    type="button"
+                                    className={`btn text-xs ${
+                                        effectiveMode === "use"
+                                            ? "btn-primary"
+                                            : "btn-secondary"
+                                    }`}
+                                    onClick={() => setActiveMode("use")}
+                                >
+                                    Use Templates
+                                </button>
+                                <button
+                                    type="button"
+                                    className={`btn text-xs ${
+                                        effectiveMode === "manage"
+                                            ? "btn-primary"
+                                            : "btn-secondary"
+                                    }`}
+                                    onClick={() => setActiveMode("manage")}
+                                >
+                                    Manage Templates
+                                </button>
+                            </div>
+                        )}
+                        <button
+                            type="button"
+                            className="btn btn-secondary"
+                            onClick={loadTemplates}
+                            disabled={loading || startingSession}
+                        >
+                            <RefreshCw size={15} />
+                            Refresh
+                        </button>
+                    </div>
                 </div>
             </section>
 
+            <Alert
+                type="success"
+                message={successMessage}
+                onDismiss={() => setSuccessMessage("")}
+            />
             <Alert
                 type="error"
                 message={error}
@@ -169,6 +235,25 @@ export function SmartDocumentsPage() {
                         setSelectedTemplate(null);
                     }}
                 />
+            ) : effectiveMode === "manage" ? (
+                <>
+                    <TemplateManagementDashboard
+                        projectId={projectId}
+                        templates={templates}
+                        loading={loading}
+                        error={error}
+                        statusFilter={statusFilter}
+                        onStatusFilterChange={setStatusFilter}
+                        onRefresh={loadTemplates}
+                        onOpenCreate={() => setShowCreateModal(true)}
+                    />
+                    <CreateTemplateModal
+                        isOpen={showCreateModal}
+                        projectId={projectId}
+                        onClose={() => setShowCreateModal(false)}
+                        onCreated={handleTemplateCreated}
+                    />
+                </>
             ) : (
                 <TemplateSelector
                     templates={templates}

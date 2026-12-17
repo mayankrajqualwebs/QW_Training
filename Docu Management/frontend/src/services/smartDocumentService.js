@@ -1,8 +1,29 @@
 import { get, patch, post } from "./request";
 
 export const smartDocumentService = {
-    listTemplates(projectId) {
-        return get(`/projects/${projectId}/templates`);
+    listTemplates(projectId, status = null) {
+        const config =
+            status && status !== "ALL" ? { params: { status } } : {};
+        return get(`/projects/${projectId}/templates`, config);
+    },
+
+    uploadTemplateSource(projectId, format, file) {
+        const formData = new FormData();
+        formData.append("format", format);
+        formData.append("file", file);
+        return post(`/projects/${projectId}/templates/upload-source`, formData);
+    },
+
+    createTemplate(projectId, payload) {
+        return post(`/projects/${projectId}/templates`, payload);
+    },
+
+    updateTemplate(projectId, templateId, payload) {
+        return patch(`/projects/${projectId}/templates/${templateId}`, payload);
+    },
+
+    archiveTemplate(projectId, templateId) {
+        return post(`/projects/${projectId}/templates/${templateId}/archive`, {});
     },
 
     startCompletionSession(projectId, templateId) {
