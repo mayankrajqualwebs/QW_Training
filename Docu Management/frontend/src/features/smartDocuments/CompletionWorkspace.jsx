@@ -4,6 +4,8 @@ import { smartDocumentService, errorMessage } from "../../services";
 import { Alert } from "../../components/Alert";
 import { CompletionChatPanel } from "./CompletionChatPanel";
 import { FieldReviewPanel } from "./FieldReviewPanel";
+import { DraftPreviewPanel } from "./DraftPreviewPanel";
+import { FinalizeConfirmModal } from "./FinalizeConfirmModal";
 
 export function CompletionWorkspace({
     projectId,
@@ -20,11 +22,20 @@ export function CompletionWorkspace({
     const [sendingMessage, setSendingMessage] = useState(false);
     const [savingFieldKey, setSavingFieldKey] = useState(null);
 
+    const [generatedDocument, setGeneratedDocument] = useState(null);
+    const [isDraftStale, setIsDraftStale] = useState(false);
+    const [rendering, setRendering] = useState(false);
+    const [finalizing, setFinalizing] = useState(false);
+    const [downloading, setDownloading] = useState(false);
+    const [showFinalizeModal, setShowFinalizeModal] = useState(false);
+
     const isMountedRef = useRef(true);
     const activeKeyRef = useRef(`${projectId}:${sessionId}`);
     const loadSeqRef = useRef(0);
     const sendingRef = useRef(false);
     const savingRef = useRef(false);
+    const renderingRef = useRef(false);
+    const finalizingRef = useRef(false);
 
     useEffect(() => {
         isMountedRef.current = true;
@@ -41,9 +52,15 @@ export function CompletionWorkspace({
         setLoading(true);
         setError("");
         try {
-            const [sessData, valData] = await Promise.all([
+            const [sessData, valData, docData] = await Promise.all([
                 smartDocumentService.getCompletionSession(projectId, sessionId),
                 smartDocumentService.getValidation(projectId, sessionId),
+                smartDocumentService
+                    .getGeneratedDocument(projectId, sessionId)
+                    .catch((docErr) => {
+                        if (docErr?.response?.status === 404) return null;
+                        throw docErr;
+                    }),
             ]);
             if (
                 !isMountedRef.current ||
@@ -54,6 +71,7 @@ export function CompletionWorkspace({
             }
             setSession(sessData);
             setValidation(valData);
+            setGeneratedDocument(docData);
         } catch (err) {
             if (
                 !isMountedRef.current ||
@@ -79,6 +97,9 @@ export function CompletionWorkspace({
         loadSeqRef.current += 1;
         setSession(initialSession || null);
         setValidation(null);
+        setGeneratedDocument(null);
+        setIsDraftStale(false);
+        setShowFinalizeModal(false);
         setError("");
         setChatError("");
         refreshSessionState();
@@ -106,6 +127,9 @@ export function CompletionWorkspace({
             loadSeqRef.current += 1;
             if (result?.session) {
                 setSession(result.session);
+            }
+            if (result?.appliedUpdates?.length > 0 && generatedDocument) {
+                setIsDraftStale(true);
             }
             const valData = await smartDocumentService.getValidation(
                 projectId,
@@ -147,6 +171,9 @@ export function CompletionWorkspace({
             }
             loadSeqRef.current += 1;
             setSession(updatedSession);
+            if (generatedDocument) {
+                setIsDraftStale(true);
+            }
             const valData = await smartDocumentService.getValidation(
                 projectId,
                 sessionId
@@ -164,6 +191,111 @@ export function CompletionWorkspace({
             if (isMountedRef.current) {
                 savingRef.current = false;
                 setSavingFieldKey(null);
+            }
+        }
+    };
+
+    const handleRender = async () => {
+        if (!projectId || !sessionId || renderingRef.current) return;
+
+        const reqKey = `${projectId}:${sessionId}`;
+        renderingRef.current = true;
+        setRendering(true);
+        setError("");
+
+        try {
+            const doc = await smartDocumentService.renderDocument(
+                projectId,
+                sessionId
+            );
+            if (!isMountedRef.current || activeKeyRef.current !== reqKey) {
+                return;
+            }
+            setGeneratedDocument(doc);
+            setIsDraftStale(false);
+        } catch (err) {
+            if (isMountedRef.current && activeKeyRef.current === reqKey) {
+                setError(errorMessage(err, "Failed to generate draft document"));
+            }
+        } finally {
+            if (isMountedRef.current) {
+                renderingRef.current = false;
+                setRendering(false);
+            }
+        }
+    };
+
+    const handleDownload = async () => {
+        if (!projectId || !sessionId || downloading) return;
+
+        const reqKey = `${projectId}:${sessionId}`;
+        setDownloading(true);
+        setError("");
+
+        try {
+            const freshDoc = await smartDocumentService.getGeneratedDocument(
+                projectId,
+                sessionId
+            );
+            if (!isMountedRef.current || activeKeyRef.current !== reqKey) {
+                return;
+            }
+            setGeneratedDocument(freshDoc);
+            if (freshDoc?.downloadUrl) {
+                window.open(freshDoc.downloadUrl, "_blank", "noopener,noreferrer");
+            }
+        } catch (err) {
+            if (isMountedRef.current && activeKeyRef.current === reqKey) {
+                setError(errorMessage(err, "Failed to download document"));
+            }
+        } finally {
+            if (isMountedRef.current) {
+                setDownloading(false);
+            }
+        }
+    };
+
+    const handleFinalize = async () => {
+        if (!projectId || !sessionId || finalizingRef.current) return;
+
+        const reqKey = `${projectId}:${sessionId}`;
+        finalizingRef.current = true;
+        setFinalizing(true);
+        setError("");
+
+        try {
+            const finalizedDoc = await smartDocumentService.finalizeDocument(
+                projectId,
+                sessionId
+            );
+            if (!isMountedRef.current || activeKeyRef.current !== reqKey) {
+                return;
+            }
+            loadSeqRef.current += 1;
+            setGeneratedDocument(finalizedDoc);
+            setIsDraftStale(false);
+            setShowFinalizeModal(false);
+
+            const [sessData, valData] = await Promise.all([
+                smartDocumentService.getCompletionSession(projectId, sessionId),
+                smartDocumentService.getValidation(projectId, sessionId),
+            ]);
+            if (isMountedRef.current && activeKeyRef.current === reqKey) {
+                setSession(sessData);
+                setValidation(valData);
+            }
+        } catch (err) {
+            if (isMountedRef.current && activeKeyRef.current === reqKey) {
+                if (err?.response?.status === 409) {
+                    setIsDraftStale(true);
+                }
+                setShowFinalizeModal(false);
+                setError(errorMessage(err, "Failed to finalize document"));
+            }
+        } finally {
+            if (isMountedRef.current) {
+                finalizingRef.current = false;
+                setFinalizing(false);
             }
         }
     };
@@ -315,6 +447,27 @@ export function CompletionWorkspace({
                     onSaveField={handleSaveField}
                 />
             </div>
+
+            <DraftPreviewPanel
+                session={session}
+                generatedDocument={generatedDocument}
+                isDraftStale={isDraftStale}
+                rendering={rendering}
+                finalizing={finalizing}
+                downloading={downloading}
+                onRender={handleRender}
+                onOpenFinalize={() => setShowFinalizeModal(true)}
+                onDownload={handleDownload}
+            />
+
+            <FinalizeConfirmModal
+                isOpen={showFinalizeModal}
+                fileName={generatedDocument?.fileName || "Document"}
+                versionNumber={generatedDocument?.versionNumber || 1}
+                finalizing={finalizing}
+                onClose={() => setShowFinalizeModal(false)}
+                onConfirm={handleFinalize}
+            />
         </div>
     );
 }

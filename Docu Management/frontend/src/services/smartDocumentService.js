@@ -34,6 +34,26 @@ export const smartDocumentService = {
             { message, conversationContext }
         );
     },
+
+    renderDocument(projectId, sessionId) {
+        return post(
+            `/projects/${projectId}/completion-sessions/${sessionId}/render`,
+            {}
+        );
+    },
+
+    getGeneratedDocument(projectId, sessionId) {
+        return get(
+            `/projects/${projectId}/completion-sessions/${sessionId}/document`
+        );
+    },
+
+    finalizeDocument(projectId, sessionId) {
+        return post(
+            `/projects/${projectId}/completion-sessions/${sessionId}/finalize`,
+            {}
+        );
+    },
 };
 
 export default smartDocumentService;
