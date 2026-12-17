@@ -8,6 +8,7 @@ import { TemplateSelector } from "../features/smartDocuments/TemplateSelector";
 import { CompletionWorkspace } from "../features/smartDocuments/CompletionWorkspace";
 import { TemplateManagementDashboard } from "../features/smartDocuments/TemplateManagementDashboard";
 import { CreateTemplateModal } from "../features/smartDocuments/CreateTemplateModal";
+import { TemplateFieldBuilder } from "../features/smartDocuments/TemplateFieldBuilder";
 
 export function SmartDocumentsPage() {
     const { projectId, selectedProject, selectedOrganization } = useWorkspace();
@@ -27,6 +28,8 @@ export function SmartDocumentsPage() {
     const [session, setSession] = useState(null);
     const [startingSession, setStartingSession] = useState(false);
     const [showCreateModal, setShowCreateModal] = useState(false);
+    const [configuringContext, setConfiguringContext] = useState(null);
+    const [detectedFieldsByTemplateId, setDetectedFieldsByTemplateId] = useState({});
 
     const activeProjectRef = useRef(projectId);
     const requestIdRef = useRef(0);
@@ -92,6 +95,8 @@ export function SmartDocumentsPage() {
         setSelectedTemplate(null);
         setSession(null);
         setShowCreateModal(false);
+        setConfiguringContext(null);
+        setDetectedFieldsByTemplateId({});
         setError("");
         setSuccessMessage("");
         startingSessionRef.current = false;
@@ -144,10 +149,88 @@ export function SmartDocumentsPage() {
         }
     };
 
-    const handleTemplateCreated = (createdTemplate) => {
+    const handleTemplateCreated = (createdTemplate, detectedFields = []) => {
         setShowCreateModal(false);
+        if (Array.isArray(detectedFields) && detectedFields.length > 0) {
+            setDetectedFieldsByTemplateId((prev) => ({
+                ...prev,
+                [createdTemplate.id]: detectedFields,
+            }));
+        }
+        const initialDraft = (createdTemplate.versions || []).find(
+            (v) => v.status === "DRAFT"
+        );
         setSuccessMessage(
-            `Template "${createdTemplate.name}" created (v1 DRAFT). Field configuration will be available in the next slice.`
+            `Template "${createdTemplate.name}" created (v1 DRAFT). Configure fields below and publish when ready.`
+        );
+        if (initialDraft) {
+            setConfiguringContext({
+                template: createdTemplate,
+                version: initialDraft,
+            });
+        }
+        loadTemplates();
+    };
+
+    const handleOpenConfigureFields = async (tpl, draftVer) => {
+        if (!projectId || !tpl || !draftVer) return;
+        setError("");
+        try {
+            const freshTemplate = await smartDocumentService.getTemplate(
+                projectId,
+                tpl.id
+            );
+            const freshDraft =
+                (freshTemplate.versions || []).find(
+                    (v) => v.id === draftVer.id
+                ) || draftVer;
+            setConfiguringContext({
+                template: freshTemplate,
+                version: freshDraft,
+            });
+        } catch (err) {
+            setError(errorMessage(err, "Failed to load template details"));
+        }
+    };
+
+    const handleCreateDraftVersion = async (tpl) => {
+        if (!projectId || !tpl) return;
+        const payload = tpl.publishedVersion?.id
+            ? { copyFieldsFromVersionId: tpl.publishedVersion.id }
+            : {};
+        const createdDraft = await smartDocumentService.createTemplateVersion(
+            projectId,
+            tpl.id,
+            payload
+        );
+        const freshTemplate = await smartDocumentService.getTemplate(
+            projectId,
+            tpl.id
+        );
+        const matchedDraft =
+            (freshTemplate.versions || []).find(
+                (v) => v.id === createdDraft.id
+            ) || createdDraft;
+        setSuccessMessage(
+            `Draft v${matchedDraft.versionNumber} created for "${freshTemplate.name}".`
+        );
+        setConfiguringContext({
+            template: freshTemplate,
+            version: matchedDraft,
+        });
+        loadTemplates();
+    };
+
+    const handleTemplatePublished = (publishedTemplate) => {
+        setDetectedFieldsByTemplateId((prev) => {
+            if (!prev[publishedTemplate.id]) return prev;
+            const next = { ...prev };
+            delete next[publishedTemplate.id];
+            return next;
+        });
+        setConfiguringContext(null);
+        setSuccessMessage(
+            `Template "${publishedTemplate.name}" published (v${publishedTemplate.publishedVersion?.versionNumber ?? ""}).`
         );
         loadTemplates();
     };
@@ -236,24 +319,58 @@ export function SmartDocumentsPage() {
                     }}
                 />
             ) : effectiveMode === "manage" ? (
-                <>
-                    <TemplateManagementDashboard
+                configuringContext ? (
+                    <TemplateFieldBuilder
+                        key={configuringContext.version.id}
                         projectId={projectId}
-                        templates={templates}
-                        loading={loading}
-                        error={error}
-                        statusFilter={statusFilter}
-                        onStatusFilterChange={setStatusFilter}
-                        onRefresh={loadTemplates}
-                        onOpenCreate={() => setShowCreateModal(true)}
+                        template={configuringContext.template}
+                        version={configuringContext.version}
+                        detectedFields={
+                            detectedFieldsByTemplateId[
+                                configuringContext.template.id
+                            ] || []
+                        }
+                        onBack={() => {
+                            setConfiguringContext(null);
+                            loadTemplates();
+                        }}
+                        onTemplateUpdated={(updatedTpl) => {
+                            const updatedVer = (updatedTpl.versions || []).find(
+                                (v) => v.id === configuringContext.version.id
+                            );
+                            if (updatedVer) {
+                                setConfiguringContext({
+                                    template: updatedTpl,
+                                    version: updatedVer,
+                                });
+                            }
+                            loadTemplates();
+                        }}
+                        onPublished={handleTemplatePublished}
                     />
-                    <CreateTemplateModal
-                        isOpen={showCreateModal}
-                        projectId={projectId}
-                        onClose={() => setShowCreateModal(false)}
-                        onCreated={handleTemplateCreated}
-                    />
-                </>
+                ) : (
+                    <>
+                        <TemplateManagementDashboard
+                            projectId={projectId}
+                            templates={templates}
+                            loading={loading}
+                            error={error}
+                            statusFilter={statusFilter}
+                            onStatusFilterChange={setStatusFilter}
+                            onRefresh={loadTemplates}
+                            onOpenCreate={() => setShowCreateModal(true)}
+                            onConfigureFields={handleOpenConfigureFields}
+                            onCreateDraftVersion={handleCreateDraftVersion}
+                            onPublished={handleTemplatePublished}
+                        />
+                        <CreateTemplateModal
+                            isOpen={showCreateModal}
+                            projectId={projectId}
+                            onClose={() => setShowCreateModal(false)}
+                            onCreated={handleTemplateCreated}
+                        />
+                    </>
+                )
             ) : (
                 <TemplateSelector
                     templates={templates}

@@ -1,5 +1,13 @@
 import { useState } from "react";
-import { Archive, Edit3, Plus, RefreshCw, Settings2 } from "lucide-react";
+import {
+    Archive,
+    Edit3,
+    FilePlus2,
+    Plus,
+    RefreshCw,
+    Rocket,
+    Settings2,
+} from "lucide-react";
 import { Alert } from "../../components/Alert";
 import { EmptyMessage } from "../../components/EmptyMessage";
 import { Modal } from "../../components/Modal";
@@ -17,6 +25,8 @@ export function TemplateManagementDashboard({
     onRefresh,
     onOpenCreate,
     onConfigureFields,
+    onCreateDraftVersion,
+    onPublished,
 }) {
     const [editingTemplate, setEditingTemplate] = useState(null);
     const [editName, setEditName] = useState("");
@@ -25,6 +35,11 @@ export function TemplateManagementDashboard({
 
     const [archivingTemplate, setArchivingTemplate] = useState(null);
     const [archiving, setArchiving] = useState(false);
+
+    const [publishingTarget, setPublishingTarget] = useState(null);
+    const [publishing, setPublishing] = useState(false);
+    const [creatingDraftId, setCreatingDraftId] = useState(null);
+
     const [actionError, setActionError] = useState("");
 
     const openEditModal = (tpl) => {
@@ -71,6 +86,48 @@ export function TemplateManagementDashboard({
             setActionError(errorMessage(err, "Failed to archive template"));
         } finally {
             setArchiving(false);
+        }
+    };
+
+    const handleConfirmPublish = async () => {
+        if (!publishingTarget || publishing) return;
+        setPublishing(true);
+        setActionError("");
+        try {
+            const published = await smartDocumentService.publishTemplateVersion(
+                projectId,
+                publishingTarget.template.id,
+                publishingTarget.version.id
+            );
+            setPublishingTarget(null);
+            if (onPublished) {
+                onPublished(published);
+            } else {
+                onRefresh();
+            }
+        } catch (err) {
+            setPublishingTarget(null);
+            setActionError(
+                errorMessage(
+                    err,
+                    "Publish validation failed. Ensure all fields and document mappings are valid."
+                )
+            );
+        } finally {
+            setPublishing(false);
+        }
+    };
+
+    const handleCreateDraft = async (tpl) => {
+        if (!onCreateDraftVersion || creatingDraftId) return;
+        setCreatingDraftId(tpl.id);
+        setActionError("");
+        try {
+            await onCreateDraftVersion(tpl);
+        } catch (err) {
+            setActionError(errorMessage(err, "Failed to create draft version"));
+        } finally {
+            setCreatingDraftId(null);
         }
     };
 
@@ -187,6 +244,41 @@ export function TemplateManagementDashboard({
                                                 Configure Fields
                                             </button>
                                         )}
+                                        {draftVer && (
+                                            <button
+                                                type="button"
+                                                className="btn btn-primary text-xs"
+                                                disabled={(draftVer.fields?.length ?? 0) === 0}
+                                                title={
+                                                    (draftVer.fields?.length ?? 0) === 0
+                                                        ? "Configure at least one field before publishing"
+                                                        : "Publish this draft version"
+                                                }
+                                                onClick={() => {
+                                                    setActionError("");
+                                                    setPublishingTarget({
+                                                        template: tpl,
+                                                        version: draftVer,
+                                                    });
+                                                }}
+                                            >
+                                                <Rocket size={13} />
+                                                Publish
+                                            </button>
+                                        )}
+                                        {!draftVer && tpl.publishedVersion && onCreateDraftVersion && (
+                                            <button
+                                                type="button"
+                                                className="btn btn-secondary text-xs"
+                                                disabled={creatingDraftId === tpl.id}
+                                                onClick={() => handleCreateDraft(tpl)}
+                                            >
+                                                <FilePlus2 size={13} />
+                                                {creatingDraftId === tpl.id
+                                                    ? "Creating Draft..."
+                                                    : "New Draft Version"}
+                                            </button>
+                                        )}
                                         <button
                                             type="button"
                                             className="btn btn-secondary text-xs text-red-700"
@@ -294,6 +386,44 @@ export function TemplateManagementDashboard({
                                 onClick={handleConfirmArchive}
                             >
                                 {archiving ? "Archiving..." : "Confirm Archive"}
+                            </button>
+                        </div>
+                    </div>
+                </Modal>
+            )}
+
+            {publishingTarget && (
+                <Modal
+                    title="Publish Template Version"
+                    onClose={() => (publishing ? null : setPublishingTarget(null))}
+                >
+                    <div className="space-y-4">
+                        <p className="text-sm text-gray-700">
+                            Publish <strong>{publishingTarget.template.name}</strong> v
+                            {publishingTarget.version.versionNumber} with{" "}
+                            <strong>{publishingTarget.version.fields?.length ?? 0}</strong>{" "}
+                            configured fields?
+                        </p>
+                        <p className="text-xs text-gray-600">
+                            Once published, this version becomes immutable and active for
+                            completion sessions.
+                        </p>
+                        <div className="flex items-center justify-end gap-2">
+                            <button
+                                type="button"
+                                className="btn btn-secondary"
+                                disabled={publishing}
+                                onClick={() => setPublishingTarget(null)}
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                type="button"
+                                className="btn btn-primary"
+                                disabled={publishing}
+                                onClick={handleConfirmPublish}
+                            >
+                                {publishing ? "Publishing..." : "Confirm Publish"}
                             </button>
                         </div>
                     </div>
