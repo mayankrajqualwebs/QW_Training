@@ -151,3 +151,20 @@ async def get_completion_document(
         session_id=session_id,
         user=user,
     )
+
+
+@router.post(
+    "/{session_id}/finalize",
+    response_model=GeneratedDocumentResponse,
+)
+async def finalize_completion_document(
+    project_id: str,
+    session_id: str,
+    user=Depends(get_current_user),
+):
+    """Explicitly confirm and finalize the fresh draft document."""
+    return await completion_session_controller.finalize_document(
+        project_id=project_id,
+        session_id=session_id,
+        user=user,
+    )

@@ -549,6 +549,7 @@ model GeneratedDocument {
   fileId            String
   fileVersionId     String
   status            GeneratedDocumentStatus @default(DRAFT)
+  renderedValueVersions Json?
   createdById       String
   createdAt         DateTime                @default(now())
   updatedAt         DateTime                @updatedAt

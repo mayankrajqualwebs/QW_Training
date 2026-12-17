@@ -228,6 +228,13 @@ class FileService:
             user_id,
         )
 
+        gen_docs = getattr(file, "generatedDocuments", None)
+        if gen_docs:
+            if not any(gd.createdById == user_id for gd in gen_docs):
+                raise ForbiddenError(
+                    "You do not have access to this generated document"
+                )
+
         return file
 
     async def _get_file_membership(

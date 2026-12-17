@@ -177,5 +177,21 @@ class CompletionSessionController:
         except ServiceError as exc:
             self._handle_service_error(exc)
 
+    async def finalize_document(
+        self,
+        *,
+        project_id: str,
+        session_id: str,
+        user: Any,
+    ):
+        try:
+            return await self.generation_service.finalize_session_document(
+                project_id=project_id,
+                session_id=session_id,
+                user_id=user.id,
+            )
+        except ServiceError as exc:
+            self._handle_service_error(exc)
+
 
 completion_session_controller = CompletionSessionController()

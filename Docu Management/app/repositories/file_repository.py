@@ -49,6 +49,7 @@ class FileRepository:
             include={
                 "project": True,
                 "versions": True,
+                "generatedDocuments": True,
             },
         )
 
@@ -62,6 +63,7 @@ class FileRepository:
             include={
                 "project": True,
                 "versions": True,
+                "generatedDocuments": True,
             },
         )
 
@@ -75,6 +77,7 @@ class FileRepository:
             include={
                 "project": True,
                 "versions": True,
+                "generatedDocuments": True,
             },
         )
 
@@ -87,6 +90,9 @@ class FileRepository:
                 "status": {
                     "not": "DELETING",
                 },
+                "generatedDocuments": {
+                    "none": {},
+                },
             },
             order={
                 "createdAt": "desc",
@@ -94,6 +100,7 @@ class FileRepository:
             include={
                 "project": True,
                 "versions": True,
+                "generatedDocuments": True,
             },
         )
 
@@ -164,6 +171,7 @@ class FileRepository:
             include={
                 "project": True,
                 "versions": True,
+                "generatedDocuments": True,
             },
         )
 
@@ -292,6 +300,7 @@ class FileRepository:
             include={
                 "project": True,
                 "versions": True,
+                "generatedDocuments": True,
             },
         )
 
@@ -378,6 +387,7 @@ class FileRepository:
             include={
                 "project": True,
                 "versions": True,
+                "generatedDocuments": True,
             },
         )
 

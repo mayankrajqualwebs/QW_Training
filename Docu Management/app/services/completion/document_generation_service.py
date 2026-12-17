@@ -15,6 +15,7 @@ import uuid
 
 from app.repositories.generated_document_repository import (
     GeneratedDocumentRepository,
+    build_value_version_snapshot,
     generated_document_repository,
 )
 from app.repositories.project_repository import ProjectRepository, project_repository
@@ -154,6 +155,7 @@ class DocumentGenerationService:
         fields = getattr(version, "fields", None) or []
         values = getattr(session, "values", None) or []
         values_by_field_id = {v.templateFieldId: v for v in values}
+        captured_snapshot = build_value_version_snapshot(fields, values)
 
         # Precondition 2: Authoritative backend completeness check
         completeness = evaluate_session_completeness(fields, values)
@@ -223,6 +225,7 @@ class DocumentGenerationService:
                 object_key=object_key,
                 content_type=content_type,
                 size=len(rendered_bytes),
+                captured_snapshot=captured_snapshot,
             )
         except Exception:
             # Clean up uploaded S3 object to prevent orphaned files
@@ -237,6 +240,23 @@ class DocumentGenerationService:
             raise
 
         return await self._serialize_generated_document(gen_doc)
+
+    async def finalize_session_document(
+        self,
+        *,
+        project_id: str,
+        session_id: str,
+        user_id: str,
+    ) -> dict[str, Any]:
+        session = await self._get_authorized_session(
+            project_id=project_id,
+            session_id=session_id,
+            user_id=user_id,
+        )
+        finalized_doc = await self.gen_repo.finalize_session_document(
+            session_id=session.id
+        )
+        return await self._serialize_generated_document(finalized_doc)
 
     async def get_generated_document(
         self,
@@ -256,6 +276,23 @@ class DocumentGenerationService:
                 "No generated document exists for this completion session"
             )
         return await self._serialize_generated_document(gen_doc)
+
+    async def finalize_session_document(
+        self,
+        *,
+        project_id: str,
+        session_id: str,
+        user_id: str,
+    ) -> dict[str, Any]:
+        session = await self._get_authorized_session(
+            project_id=project_id,
+            session_id=session_id,
+            user_id=user_id,
+        )
+        finalized_doc = await self.gen_repo.finalize_session_document(
+            session_id=session.id
+        )
+        return await self._serialize_generated_document(finalized_doc)
 
 
 document_generation_service = DocumentGenerationService()
