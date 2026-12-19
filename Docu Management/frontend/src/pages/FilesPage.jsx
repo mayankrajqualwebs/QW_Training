@@ -8,6 +8,7 @@ import { EmptyMessage } from "../components/EmptyMessage";
 import { FileUpload } from "../features/files/components/FileUpload";
 import { PDFEditModal } from "../features/files/components/PDFEditModal";
 import { AIAssistantPanel } from "../components/AIAssistantModal";
+import { DocumentPreviewer } from "../components/DocumentPreviewer";
 
 
 export function FilesPage() {
@@ -246,12 +247,19 @@ export function FilesPage() {
                                 {preview.error}
                             </div>
                         ) : preview.url ? (
-                            preview.file.contentType === "application/pdf" ? (
-                                <iframe
+                            preview.file.contentType === "application/pdf" ||
+                            preview.file.contentType ===
+                                "application/vnd.openxmlformats-officedocument.wordprocessingml.document" ||
+                            preview.file.name?.toLowerCase().endsWith(".pdf") ||
+                            preview.file.name?.toLowerCase().endsWith(".docx") ? (
+                                <DocumentPreviewer
                                     key={preview.url}
-                                    src={preview.url}
-                                    title={preview.file.name}
-                                    className="document-preview-frame"
+                                    url={preview.url}
+                                    fileName={preview.file.name}
+                                    contentType={preview.file.contentType}
+                                    onDownload={() => downloadFile(preview.file)}
+                                    height="100%"
+                                    className="h-full"
                                 />
                             ) : preview.file.contentType?.startsWith("image/") ? (
                                 <img

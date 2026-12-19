@@ -6,6 +6,7 @@ import {
     FileText,
     RefreshCw,
 } from "lucide-react";
+import { DocumentPreviewer } from "../../components/DocumentPreviewer";
 
 export function DraftPreviewPanel({
     session,
@@ -133,13 +134,17 @@ export function DraftPreviewPanel({
                         </span>
                     </div>
 
-                    {isPdf && generatedDocument.downloadUrl ? (
-                        <iframe
-                            src={generatedDocument.downloadUrl}
-                            title={generatedDocument.fileName}
-                            className="w-full h-[520px] border rounded bg-white"
+                    {generatedDocument.downloadUrl && (
+                        <DocumentPreviewer
+                            url={generatedDocument.downloadUrl}
+                            fileName={generatedDocument.fileName}
+                            contentType={generatedDocument.contentType}
+                            onDownload={onDownload}
+                            height={520}
                         />
-                    ) : (
+                    )}
+
+                    {!isPdf && (session?.fields || []).length > 0 && (
                         <div className="border rounded-md overflow-hidden">
                             <div className="px-3 py-2 bg-gray-50 border-b text-xs font-semibold text-gray-600">
                                 DOCX Structured Content Review
