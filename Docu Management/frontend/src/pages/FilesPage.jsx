@@ -315,15 +315,6 @@ export function FilesPage() {
                         onUploadComplete={() => loadFiles(true)}
                     />
                 )}
-
-                <button
-                    className="secondary-button compact"
-                    onClick={loadFiles}
-                    disabled={!projectId || loading}
-                >
-                    <RefreshCw size={14} />
-                    Refresh
-                </button>
             </div>
 
             <div className="filter-bar">

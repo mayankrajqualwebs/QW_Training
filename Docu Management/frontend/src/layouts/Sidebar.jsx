@@ -16,10 +16,6 @@ export function Sidebar({
     return (
         <aside className={`sidebar sidebar-${accent}`}>
             <div className="brand">
-                <div className="brand-mark">
-                    {/* Add product logo here */}
-                </div>
-
                 <div>
                     <strong>{title}</strong>
                     <small>{subtitle}</small>

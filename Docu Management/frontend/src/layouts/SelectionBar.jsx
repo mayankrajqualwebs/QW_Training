@@ -23,7 +23,7 @@ export function SelectionBar() {
                     onChange={(e) => setProjectId(e.target.value)}
                     disabled={!organizationId || projects.length === 0}
                 >
-                    <option value="">Select project</option>
+                    <option value="">All project</option>
                     {projects.map((project) => (
                         <option key={project.id} value={project.id}>
                             {project.name} ({project.slug})

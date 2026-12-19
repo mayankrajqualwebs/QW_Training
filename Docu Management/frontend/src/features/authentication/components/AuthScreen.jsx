@@ -33,10 +33,7 @@ export function AuthScreen() {
     return (
         <div className="auth-screen">
             <form className="auth-card" onSubmit={submitAuth}>
-                <div className="brand-mark">
-                    <KeyRound size={24} />
-                </div>
-                <p className="auth-kicker">KEYFLOW PLATFORM</p>
+                <p className="auth-kicker">DocuManage</p>
                 <h1>{authMode === "login" ? "Welcome back" : "Create developer account"}</h1>
                 <p className="auth-subtitle">
                     {authMode === "login"

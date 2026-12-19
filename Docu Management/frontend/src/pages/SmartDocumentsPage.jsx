@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { RefreshCw } from "lucide-react";
 import { useWorkspace } from "../hooks/useWorkspace";
 import { smartDocumentService, errorMessage } from "../services";
 import { Alert } from "../components/Alert";
@@ -9,6 +8,7 @@ import { CompletionWorkspace } from "../features/smartDocuments/CompletionWorksp
 import { TemplateManagementDashboard } from "../features/smartDocuments/TemplateManagementDashboard";
 import { CreateTemplateModal } from "../features/smartDocuments/CreateTemplateModal";
 import { TemplateFieldBuilder } from "../features/smartDocuments/TemplateFieldBuilder";
+import "../styles/smartDocuments.css";
 
 export function SmartDocumentsPage() {
     const { projectId, selectedProject, selectedOrganization } = useWorkspace();
@@ -108,6 +108,16 @@ export function SmartDocumentsPage() {
 
     useEffect(() => {
         loadTemplates();
+    }, [loadTemplates]);
+
+    useEffect(() => {
+        const handleGlobalRefresh = () => {
+            loadTemplates();
+        };
+        window.addEventListener("app:refresh", handleGlobalRefresh);
+        return () => {
+            window.removeEventListener("app:refresh", handleGlobalRefresh);
+        };
     }, [loadTemplates]);
 
     const handleStartSession = async (template) => {
@@ -257,52 +267,45 @@ export function SmartDocumentsPage() {
     const effectiveMode = canManageTemplates ? activeMode : "use";
 
     return (
-        <div className="space-y-4">
-            <section className="panel">
-                <div className="panel-head">
+        <div className="sd-scope">
+            <section className="sd-panel">
+                <div className="sd-header">
                     <div>
-                        <h1>Smart Documents</h1>
-                        <p className="muted-text">
+                        <h1 className="sd-title">Smart Documents</h1>
+                        <p className="sd-subtitle">
                             Active project:{" "}
                             <strong>{selectedProject?.name || projectId}</strong>
                         </p>
                     </div>
-                    <div className="flex items-center gap-2 flex-wrap">
+                    <div className="sd-actions">
                         {canManageTemplates && !session && (
-                            <div className="flex items-center gap-1 mr-2">
+                            <div className="sd-tabs" role="tablist">
                                 <button
                                     type="button"
-                                    className={`btn text-xs ${
-                                        effectiveMode === "use"
-                                            ? "btn-primary"
-                                            : "btn-secondary"
-                                    }`}
+                                    role="tab"
+                                    aria-selected={effectiveMode === "use"}
+                                    className={`sd-tab ${effectiveMode === "use"
+                                            ? "sd-tab-active"
+                                            : ""
+                                        }`}
                                     onClick={() => setActiveMode("use")}
                                 >
                                     Use Templates
                                 </button>
                                 <button
                                     type="button"
-                                    className={`btn text-xs ${
-                                        effectiveMode === "manage"
-                                            ? "btn-primary"
-                                            : "btn-secondary"
-                                    }`}
+                                    role="tab"
+                                    aria-selected={effectiveMode === "manage"}
+                                    className={`sd-tab ${effectiveMode === "manage"
+                                            ? "sd-tab-active"
+                                            : ""
+                                        }`}
                                     onClick={() => setActiveMode("manage")}
                                 >
                                     Manage Templates
                                 </button>
                             </div>
                         )}
-                        <button
-                            type="button"
-                            className="btn btn-secondary"
-                            onClick={loadTemplates}
-                            disabled={loading || startingSession}
-                        >
-                            <RefreshCw size={15} />
-                            Refresh
-                        </button>
                     </div>
                 </div>
             </section>
@@ -338,7 +341,7 @@ export function SmartDocumentsPage() {
                         version={configuringContext.version}
                         detectedFields={
                             detectedFieldsByVersionId[
-                                configuringContext.version.id
+                            configuringContext.version.id
                             ] || []
                         }
                         onBack={() => {

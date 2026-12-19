@@ -4,7 +4,6 @@ import {
     Edit3,
     FilePlus2,
     Plus,
-    RefreshCw,
     Rocket,
     Settings2,
 } from "lucide-react";
@@ -132,27 +131,18 @@ export function TemplateManagementDashboard({
     };
 
     return (
-        <section className="panel space-y-4">
-            <div className="panel-head">
+        <section className="sd-panel" style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
+            <div className="sd-header">
                 <div>
-                    <h2>Template Management</h2>
-                    <p className="muted-text">
-                        Upload DOCX or fillable PDF templates, manage metadata, and archive templates.
+                    <h2 className="sd-section-title">Template Management</h2>
+                    <p className="sd-subtitle">
+                        Upload DOCX or fillable PDF templates, manage metadata, configure fields, and publish versions.
                     </p>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="sd-actions">
                     <button
                         type="button"
-                        className="btn btn-secondary"
-                        disabled={loading}
-                        onClick={onRefresh}
-                    >
-                        <RefreshCw size={14} />
-                        Refresh
-                    </button>
-                    <button
-                        type="button"
-                        className="btn btn-primary"
+                        className="sd-btn sd-btn-primary"
                         onClick={onOpenCreate}
                     >
                         <Plus size={14} />
@@ -161,13 +151,13 @@ export function TemplateManagementDashboard({
                 </div>
             </div>
 
-            <div className="flex items-center gap-2 flex-wrap">
+            <div className="sd-filters">
                 {STATUS_FILTERS.map((st) => (
                     <button
                         key={st}
                         type="button"
-                        className={`btn text-xs ${
-                            statusFilter === st ? "btn-primary" : "btn-secondary"
+                        className={`sd-filter-pill ${
+                            statusFilter === st ? "sd-filter-pill-active" : ""
                         }`}
                         onClick={() => onStatusFilterChange(st)}
                     >
@@ -183,36 +173,43 @@ export function TemplateManagementDashboard({
             />
 
             {loading ? (
-                <p className="muted-text">Loading templates...</p>
+                <p className="sd-loading">Loading templates...</p>
             ) : templates.length === 0 ? (
                 <EmptyMessage message="No templates found for the selected filter." />
             ) : (
-                <div className="space-y-3">
+                <div className="sd-template-list">
                     {templates.map((tpl) => {
                         const versions = tpl.versions || [];
                         const latestVer = versions[versions.length - 1];
                         const draftVer = versions.find((v) => v.status === "DRAFT");
                         const isArchived = tpl.status === "ARCHIVED";
+                        const statusClass =
+                            tpl.status === "PUBLISHED"
+                                ? "sd-badge-published"
+                                : tpl.status === "DRAFT"
+                                ? "sd-badge-draft"
+                                : "sd-badge-archived";
 
                         return (
-                            <div
-                                key={tpl.id}
-                                className="border rounded-md p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 bg-white"
-                            >
-                                <div className="space-y-1">
-                                    <div className="flex items-center gap-2 flex-wrap">
-                                        <span className="font-semibold text-base">
+                            <div key={tpl.id} className="sd-template-card">
+                                <div className="sd-template-info">
+                                    <div className="sd-template-heading">
+                                        <span className="sd-template-name">
                                             {tpl.name}
                                         </span>
-                                        <span className="badge">{tpl.format}</span>
-                                        <span className="badge">{tpl.status}</span>
+                                        <span className="sd-badge sd-badge-format">
+                                            {tpl.format}
+                                        </span>
+                                        <span className={`sd-badge ${statusClass}`}>
+                                            {tpl.status}
+                                        </span>
                                     </div>
                                     {tpl.description && (
-                                        <p className="text-sm text-gray-600">
+                                        <p className="sd-template-desc">
                                             {tpl.description}
                                         </p>
                                     )}
-                                    <p className="text-xs text-gray-500">
+                                    <p className="sd-template-meta">
                                         {versions.length}{" "}
                                         {versions.length === 1 ? "version" : "versions"}
                                         {latestVer
@@ -225,10 +222,10 @@ export function TemplateManagementDashboard({
                                 </div>
 
                                 {!isArchived && (
-                                    <div className="flex items-center gap-2 flex-wrap">
+                                    <div className="sd-actions">
                                         <button
                                             type="button"
-                                            className="btn btn-secondary text-xs"
+                                            className="sd-btn sd-btn-secondary sd-btn-sm"
                                             onClick={() => openEditModal(tpl)}
                                         >
                                             <Edit3 size={13} />
@@ -237,7 +234,7 @@ export function TemplateManagementDashboard({
                                         {draftVer && onConfigureFields && (
                                             <button
                                                 type="button"
-                                                className="btn btn-secondary text-xs"
+                                                className="sd-btn sd-btn-secondary sd-btn-sm"
                                                 onClick={() => onConfigureFields(tpl, draftVer)}
                                             >
                                                 <Settings2 size={13} />
@@ -247,7 +244,7 @@ export function TemplateManagementDashboard({
                                         {draftVer && (
                                             <button
                                                 type="button"
-                                                className="btn btn-primary text-xs"
+                                                className="sd-btn sd-btn-primary sd-btn-sm"
                                                 disabled={(draftVer.fields?.length ?? 0) === 0}
                                                 title={
                                                     (draftVer.fields?.length ?? 0) === 0
@@ -269,7 +266,7 @@ export function TemplateManagementDashboard({
                                         {!draftVer && tpl.publishedVersion && onCreateDraftVersion && (
                                             <button
                                                 type="button"
-                                                className="btn btn-secondary text-xs"
+                                                className="sd-btn sd-btn-secondary sd-btn-sm"
                                                 disabled={creatingDraftId === tpl.id}
                                                 onClick={() => handleCreateDraft(tpl)}
                                             >
@@ -281,7 +278,7 @@ export function TemplateManagementDashboard({
                                         )}
                                         <button
                                             type="button"
-                                            className="btn btn-secondary text-xs text-red-700"
+                                            className="sd-btn sd-btn-danger sd-btn-sm"
                                             onClick={() => {
                                                 setActionError("");
                                                 setArchivingTemplate(tpl);

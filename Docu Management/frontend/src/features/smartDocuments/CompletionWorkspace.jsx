@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, CheckCircle2, RefreshCw } from "lucide-react";
+import { ArrowLeft, CheckCircle2 } from "lucide-react";
 import { smartDocumentService, errorMessage } from "../../services";
 import { Alert } from "../../components/Alert";
 import { CompletionChatPanel } from "./CompletionChatPanel";
@@ -104,6 +104,16 @@ export function CompletionWorkspace({
         setChatError("");
         refreshSessionState();
     }, [projectId, sessionId, initialSession, refreshSessionState]);
+
+    useEffect(() => {
+        const handleGlobalRefresh = () => {
+            refreshSessionState();
+        };
+        window.addEventListener("app:refresh", handleGlobalRefresh);
+        return () => {
+            window.removeEventListener("app:refresh", handleGlobalRefresh);
+        };
+    }, [refreshSessionState]);
 
     const handleSendMessage = async (message, conversationContext) => {
         if (!projectId || !sessionId || sendingRef.current) return null;
@@ -376,15 +386,6 @@ export function CompletionWorkspace({
 
                     <div className="flex items-center gap-2">
                         <span className="badge">{status}</span>
-                        <button
-                            type="button"
-                            className="btn btn-secondary"
-                            onClick={refreshSessionState}
-                            disabled={loading || sendingMessage}
-                        >
-                            <RefreshCw size={14} />
-                            Refresh
-                        </button>
                     </div>
                 </div>
 

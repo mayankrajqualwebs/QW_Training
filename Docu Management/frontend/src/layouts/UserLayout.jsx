@@ -64,7 +64,7 @@ export function UserLayout({ children }) {
 
     const sidebar = (
         <Sidebar
-            title="Your Product"
+            title="DocuManage"
             subtitle="USER WORKSPACE"
             navigation={navigation}
             activePage={page}
@@ -104,6 +104,8 @@ export function UserLayout({ children }) {
             page={page}
             onRefresh={refreshWorkspace}
             refreshing={loading}
+            refreshMessage={notice}
+            refreshError={error}
         />
     );
 
@@ -118,14 +120,16 @@ export function UserLayout({ children }) {
 
                 <Alert
                     type="success"
-                    message={notice}
+                    message={
+                        notice?.toLowerCase().startsWith("workspace refreshed")
+                            ? ""
+                            : notice
+                    }
                     onDismiss={() => setNotice("")}
                 />
 
                 <section className="welcome-section">
                     <div>
-                        <p className="eyebrow">USER WORKSPACE</p>
-
                         <h1>
                             {page === "Overview"
                                 ? "Workspace Overview"

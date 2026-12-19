@@ -96,14 +96,6 @@ export function TemplateSelector({
                             <div className="flex items-center justify-end gap-2 mt-4">
                                 <button
                                     type="button"
-                                    className="btn btn-secondary"
-                                    disabled={startingSession}
-                                    onClick={() => onSelectTemplate(tpl)}
-                                >
-                                    {isSelected ? "Selected" : "Select"}
-                                </button>
-                                <button
-                                    type="button"
                                     className="btn btn-primary"
                                     disabled={startingSession}
                                     onClick={() => onStartSession(tpl)}
