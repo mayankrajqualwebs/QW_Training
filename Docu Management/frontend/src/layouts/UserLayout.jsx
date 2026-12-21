@@ -1,5 +1,5 @@
 import { useLocation, useNavigate } from "react-router-dom";
-import { Users, FolderKanban } from "lucide-react";
+import { Users, FolderKanban, Plus } from "lucide-react";
 
 import { MainLayout } from "./MainLayout";
 import { Sidebar } from "./Sidebar";

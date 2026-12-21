@@ -148,9 +148,7 @@ export function DocumentPreviewer({
         return () => {
             cancelled = true;
             controller.abort();
-            if (containerRef.current) {
-                containerRef.current.innerHTML = "";
-            }
+            container.innerHTML = "";
         };
     }, [url, format, maxDocxBytes]);
 
@@ -186,12 +184,14 @@ export function DocumentPreviewer({
 
     const heightStyle =
         typeof height === "number" ? `${height}px` : height || "560px";
+    const fillHeight = heightStyle === "100%";
 
     return (
         <div
-            className={`overflow-hidden rounded-lg border border-gray-200 bg-white ${className}`}
+            className={`flex flex-col w-full overflow-hidden rounded-lg border border-gray-200 bg-white ${className}`}
+            style={fillHeight ? { height: "100%", minHeight: 0 } : undefined}
         >
-            <div className="flex items-center justify-between gap-2 border-b border-gray-200 bg-gray-50 px-3 py-2 text-xs text-gray-700">
+            <div className="flex shrink-0 items-center justify-between gap-2 border-b border-gray-200 bg-gray-50 px-3 py-2 text-xs text-gray-700">
                 <div className="flex items-center gap-2 min-w-0">
                     <FileText size={14} className="shrink-0 text-gray-500" />
                     <span className="truncate font-medium">{fileName}</span>
@@ -206,13 +206,21 @@ export function DocumentPreviewer({
                 <iframe
                     src={url}
                     title={fileName}
-                    className="w-full border-0 bg-white"
-                    style={{ height: heightStyle }}
+                    className="w-full flex-1 border-0 bg-white"
+                    style={
+                        fillHeight
+                            ? { minHeight: 0, height: "100%" }
+                            : { height: heightStyle }
+                    }
                 />
             ) : format === "docx" ? (
                 <div
-                    className="doc-preview-viewport"
-                    style={{ height: heightStyle }}
+                    className="doc-preview-viewport flex-1"
+                    style={
+                        fillHeight
+                            ? { minHeight: 0, height: "100%" }
+                            : { height: heightStyle }
+                    }
                 >
                     {loading && (
                         <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-gray-100/90 text-sm text-gray-600">

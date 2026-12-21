@@ -239,12 +239,28 @@ export function FilesPage() {
                 </div>
 
                 <div className="document-preview-split">
+                    <div className="document-preview-ai-pane">
+                        <AIAssistantPanel
+                            projectId={projectId}
+                            documentId={preview.file.id}
+                            documentName={preview.file.name}
+                            onDocumentUpdated={async () => {
+                                await loadFiles(true);
+                                await handlePreview(preview.file);
+                            }}
+                        />
+                    </div>
+
                     <div className="document-preview-body">
                         {preview.loading ? (
-                            <p>Preparing document preview...</p>
+                            <div className="document-preview-status">
+                                <p>Preparing document preview...</p>
+                            </div>
                         ) : preview.error ? (
-                            <div className="alert alert-error">
-                                {preview.error}
+                            <div className="document-preview-status">
+                                <div className="alert alert-error">
+                                    {preview.error}
+                                </div>
                             </div>
                         ) : preview.url ? (
                             preview.file.contentType === "application/pdf" ||
@@ -259,14 +275,16 @@ export function FilesPage() {
                                     contentType={preview.file.contentType}
                                     onDownload={() => downloadFile(preview.file)}
                                     height="100%"
-                                    className="h-full"
+                                    className="w-full h-full"
                                 />
                             ) : preview.file.contentType?.startsWith("image/") ? (
-                                <img
-                                    src={preview.url}
-                                    alt={preview.file.name}
-                                    className="document-preview-image"
-                                />
+                                <div className="document-preview-status">
+                                    <img
+                                        src={preview.url}
+                                        alt={preview.file.name}
+                                        className="document-preview-image"
+                                    />
+                                </div>
                             ) : (
                                 <div className="document-preview-unsupported">
                                     <FileText size={36} />
@@ -285,18 +303,6 @@ export function FilesPage() {
                                 </div>
                             )
                         ) : null}
-                    </div>
-
-                    <div className="document-preview-ai-pane">
-                        <AIAssistantPanel
-                            projectId={projectId}
-                            documentId={preview.file.id}
-                            documentName={preview.file.name}
-                            onDocumentUpdated={async () => {
-                                await loadFiles(true);
-                                await handlePreview(preview.file);
-                            }}
-                        />
                     </div>
                 </div>
 

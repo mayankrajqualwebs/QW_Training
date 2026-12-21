@@ -161,11 +161,15 @@ export function SmartDocumentsPage() {
 
     const handleTemplateCreated = (createdTemplate, detectedFields = []) => {
         setShowCreateModal(false);
+        if (!createdTemplate) {
+            loadTemplates();
+            return;
+        }
         const initialDraft = (createdTemplate.versions || []).find(
             (v) => v.status === "DRAFT"
         );
         if (
-            initialDraft &&
+            initialDraft?.id &&
             Array.isArray(detectedFields) &&
             detectedFields.length > 0
         ) {
@@ -175,9 +179,9 @@ export function SmartDocumentsPage() {
             }));
         }
         setSuccessMessage(
-            `Template "${createdTemplate.name}" created (v1 DRAFT). Configure fields below and publish when ready.`
+            `Template "${createdTemplate.name || "Untitled"}" created (v1 DRAFT). Configure fields below and publish when ready.`
         );
-        if (initialDraft) {
+        if (initialDraft?.id) {
             setConfiguringContext({
                 template: createdTemplate,
                 version: initialDraft,

@@ -62,9 +62,9 @@ export function PdfCoordinatePanel({
         return () => {
             cancelled = true;
             if (loadedDoc) {
-                void loadedDoc.destroy();
+                loadedDoc.destroy().catch(() => {});
             } else {
-                void task.destroy();
+                task.destroy().catch(() => {});
             }
         };
     }, [pdfUrl]);
