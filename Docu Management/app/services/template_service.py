@@ -40,6 +40,13 @@ from app.services.exceptions import (
     ServiceUnavailableError,
     ValidationError,
 )
+from app.services.completion.docx_field_discovery import (
+    discover_docx_fields,
+    verify_docx_mapping,
+)
+from app.services.completion.pdf_field_discovery import (
+    discover_pdf_acroform_fields,
+)
 from app.services.storage_service import StorageService, storage_service
 
 DOCX_CONTENT_TYPE = (
@@ -90,28 +97,7 @@ def inspect_template_document(content: bytes, template_format: str) -> list[str]
         return found
 
     if template_format == TemplateFormat.FILLABLE_PDF.value:
-        try:
-            pdf = pymupdf.open(stream=content, filetype="pdf")
-        except Exception as exc:
-            raise ValidationError("Invalid or corrupted PDF file") from exc
-
-        try:
-            found_fields: list[str] = []
-            seen_fields: set[str] = set()
-            for page in pdf:
-                for widget in page.widgets() or []:
-                    name = (widget.field_name or "").strip()
-                    if name and name not in seen_fields:
-                        seen_fields.add(name)
-                        found_fields.append(name)
-        finally:
-            pdf.close()
-
-        if not found_fields:
-            raise ValidationError(
-                "PDF does not contain any fillable AcroForm fields"
-            )
-        return found_fields
+        return discover_pdf_acroform_fields(content)["detectedFields"]
 
     raise ValidationError(f"Unsupported template format: {template_format}")
 
@@ -344,7 +330,17 @@ class TemplateService:
                 f"Expected content type '{expected_ct}' for {template_format.value}"
             )
 
-        detected_fields = inspect_template_document(content, template_format.value)
+        detected_field_details: list[dict[str, Any]] = []
+        if template_format == TemplateFormat.DOCX:
+            discovery = discover_docx_fields(content)
+            detected_fields = discovery["detectedFields"]
+            detected_field_details = discovery["suggestions"]
+        elif template_format == TemplateFormat.FILLABLE_PDF:
+            discovery = discover_pdf_acroform_fields(content)
+            detected_fields = discovery["detectedFields"]
+            detected_field_details = discovery["suggestions"]
+        else:
+            detected_fields = inspect_template_document(content, template_format.value)
 
         file_id = uuid.uuid4().hex
         ext = ".docx" if template_format == TemplateFormat.DOCX else ".pdf"
@@ -392,6 +388,7 @@ class TemplateService:
             "versionNumber": 1,
             "format": template_format.value,
             "detectedFields": detected_fields,
+            "detectedFieldDetails": detected_field_details,
         }
 
     # ------------------------------------------------------------------
@@ -635,6 +632,37 @@ class TemplateService:
             ],
         }
 
+    async def get_version_source_url(
+        self,
+        *,
+        project_id: str,
+        template_id: str,
+        version_id: str,
+        user_id: str,
+    ) -> dict[str, str]:
+        """Return an authorized presigned download URL for the exact version source file."""
+        _, membership = await self._get_project_and_membership(
+            project_id, user_id
+        )
+        self._require_manager(membership)
+
+        template = await self._get_template_in_project(project_id, template_id)
+        version = await self.template_repo.get_version_by_id(version_id)
+        if not version or version.templateId != template.id:
+            raise NotFoundError("Template version not found")
+
+        source_fv = getattr(version, "sourceFileVersion", None)
+        if not source_fv or not getattr(source_fv, "objectKey", None):
+            raise NotFoundError("Source file version not found for template version")
+
+        try:
+            url = await self.storage.generate_download_url(source_fv.objectKey)
+        except Exception as exc:
+            raise ServiceUnavailableError(
+                "Unable to generate download URL for source template file"
+            ) from exc
+        return {"downloadUrl": url}
+
     async def inspect_version_source(
         self,
         *,
@@ -668,8 +696,20 @@ class TemplateService:
             ) from exc
 
         fmt = getattr(template.format, "value", template.format)
+        if fmt == TemplateFormat.DOCX.value:
+            discovery = discover_docx_fields(content)
+            return {
+                "detectedFields": discovery["detectedFields"],
+                "detectedFieldDetails": discovery["suggestions"],
+            }
+        if fmt == TemplateFormat.FILLABLE_PDF.value:
+            discovery = discover_pdf_acroform_fields(content)
+            return {
+                "detectedFields": discovery["detectedFields"],
+                "detectedFieldDetails": discovery["suggestions"],
+            }
         detected_fields = inspect_template_document(content, fmt)
-        return {"detectedFields": detected_fields}
+        return {"detectedFields": detected_fields, "detectedFieldDetails": []}
 
     async def _verify_mappings_against_source_document(
         self,
@@ -699,11 +739,35 @@ class TemplateService:
             normalized = self._validate_and_normalize_mapping(
                 fmt, field.documentMapping
             )
-            target_key = (
-                normalized["placeholder"]
-                if fmt == TemplateFormat.DOCX.value
-                else normalized["pdfFieldName"]
-            )
+            if fmt == TemplateFormat.DOCX.value:
+                m_type = normalized.get("mappingType")
+                if m_type in ("docx_table_cell", "docx_blank_line"):
+                    if not verify_docx_mapping(content, normalized):
+                        label = normalized.get("labelText") or normalized.get("anchorText") or m_type
+                        missing.append(f"{field.key} -> {m_type}:{label}")
+                    continue
+                target_key = normalized["placeholder"]
+            else:
+                if normalized.get("mappingType") == "pdf_bbox":
+                    page_num = int(normalized["page"])
+                    try:
+                        pdf = pymupdf.open(stream=content, filetype="pdf")
+                    except Exception as exc:
+                        raise ValidationError("Invalid or corrupted PDF file") from exc
+                    try:
+                        if page_num < 1 or page_num > len(pdf):
+                            missing.append(f"{field.key} -> pdf_bbox:page_{page_num}_out_of_range")
+                        else:
+                            rect = pdf[page_num - 1].rect
+                            if (
+                                normalized["x1"] > rect.width + 0.5
+                                or normalized["y1"] > rect.height + 0.5
+                            ):
+                                missing.append(f"{field.key} -> pdf_bbox:out_of_bounds")
+                    finally:
+                        pdf.close()
+                    continue
+                target_key = normalized["pdfFieldName"]
             if target_key not in detected_targets:
                 missing.append(f"{field.key} -> {target_key}")
 

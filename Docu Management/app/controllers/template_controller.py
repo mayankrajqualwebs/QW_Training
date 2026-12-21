@@ -180,6 +180,24 @@ class TemplateController:
         except ServiceError as exc:
             self._handle_service_error(exc)
 
+    async def get_version_source_url(
+        self,
+        *,
+        project_id: str,
+        template_id: str,
+        version_id: str,
+        user: Any,
+    ):
+        try:
+            return await self.service.get_version_source_url(
+                project_id=project_id,
+                template_id=template_id,
+                version_id=version_id,
+                user_id=user.id,
+            )
+        except ServiceError as exc:
+            self._handle_service_error(exc)
+
     async def inspect_version_source(
         self,
         *,

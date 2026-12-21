@@ -214,13 +214,15 @@ def test_upload_source_create_configure_publish_and_immutability(api_env):
         "app.services.template_service.storage_service.upload_file_content",
         new=AsyncMock(return_value=None),
     ):
-        # 1. Reject flat PDF without AcroForm fields
+        # 1. Accept valid flat PDF without AcroForm fields with empty detections (prepares for PDF-1B)
         flat_res = client.post(
             f"/projects/{proj1_id}/templates/upload-source",
             data={"format": "FILLABLE_PDF"},
             files={"file": ("flat.pdf", _make_flat_pdf_bytes(), PDF_CT)},
         )
-        assert flat_res.status_code == 422
+        assert flat_res.status_code == 201
+        assert flat_res.json()["detectedFields"] == []
+        assert flat_res.json()["detectedFieldDetails"] == []
 
         # 2. Upload valid DOCX
         up_res = client.post(
@@ -803,3 +805,72 @@ def test_get_version_detected_fields_and_permissions(api_env):
         )
     assert res_pub_fail.status_code == 422
     assert "{{missing_placeholder}}" in res_pub_fail.json()["detail"]
+
+
+def test_get_version_source_url_permissions_and_validation(api_env):
+    client: TestClient = api_env["client"]
+    proj1_id = api_env["proj1"].id
+    proj2_id = api_env["proj2"].id
+
+    pdf_bytes = _make_fillable_pdf_bytes(["ClientName"])
+    with patch(
+        "app.services.template_service.storage_service.upload_file_content",
+        new=AsyncMock(return_value=None),
+    ):
+        up_pdf = client.post(
+            f"/projects/{proj1_id}/templates/upload-source",
+            data={"format": "FILLABLE_PDF"},
+            files={"file": ("source_url_test.pdf", pdf_bytes, PDF_CT)},
+        ).json()
+
+    tpl = client.post(
+        f"/projects/{proj1_id}/templates",
+        json={
+            "name": "Source URL Test",
+            "format": "FILLABLE_PDF",
+            "sourceFileVersionId": up_pdf["fileVersionId"],
+        },
+    ).json()
+    v1_id = tpl["versions"][0]["id"]
+
+    # OWNER and organization ADMIN succeed
+    for role_key in ("owner", "admin"):
+        api_env["current_user"] = api_env[role_key]
+        with patch(
+            "app.services.template_service.storage_service.generate_download_url",
+            new=AsyncMock(return_value="https://signed.example.com/test.pdf"),
+        ):
+            res = client.get(
+                f"/projects/{proj1_id}/templates/{tpl['id']}/versions/{v1_id}/source-url"
+            )
+        assert res.status_code == 200
+        assert res.json()["downloadUrl"] == "https://signed.example.com/test.pdf"
+
+    # DEVELOPER, VIEWER, and Platform ADMIN without org membership are rejected (403)
+    for role_key in ("dev", "viewer", "platform_admin"):
+        api_env["current_user"] = api_env[role_key]
+        res = client.get(
+            f"/projects/{proj1_id}/templates/{tpl['id']}/versions/{v1_id}/source-url"
+        )
+        assert res.status_code == 403
+
+    # Cross-org project -> 403; invalid template/version -> 404
+    api_env["current_user"] = api_env["owner"]
+    assert (
+        client.get(
+            f"/projects/{proj2_id}/templates/{tpl['id']}/versions/{v1_id}/source-url"
+        ).status_code
+        == 403
+    )
+    assert (
+        client.get(
+            f"/projects/{proj1_id}/templates/missing-tpl/versions/{v1_id}/source-url"
+        ).status_code
+        == 404
+    )
+    assert (
+        client.get(
+            f"/projects/{proj1_id}/templates/{tpl['id']}/versions/missing-ver/source-url"
+        ).status_code
+        == 404
+    )

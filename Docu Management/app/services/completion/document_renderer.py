@@ -15,6 +15,11 @@ from docx import Document as DocxDocument
 import pymupdf
 
 from app.schemas.template import TemplateFormat, validate_document_mapping
+from app.services.completion.docx_field_discovery import (
+    _resolve_paragraph,
+    _resolve_table,
+    _resolve_tc_cell,
+)
 from app.services.exceptions import ValidationError
 
 _PLACEHOLDER_TOKEN_RE = re.compile(r"\{\{\s*([a-zA-Z][a-zA-Z0-9_.-]*)\s*\}\}")
@@ -128,6 +133,8 @@ def render_docx_document(
 
     replacements: dict[str, str] = {}
     required_tokens: dict[str, str] = {}
+    cell_assignments: list[tuple[dict[str, Any], str, str, bool]] = []
+    blank_line_assignments: list[tuple[dict[str, Any], str, str, bool]] = []
 
     for field in fields:
         try:
@@ -139,7 +146,6 @@ def render_docx_document(
                 f"Invalid DOCX mapping for field '{field.key}': {exc}"
             ) from exc
 
-        token = mapping["placeholder"]
         val_rec = values_by_field_id.get(field.id)
         val_status = (
             getattr(val_rec.status, "value", val_rec.status)
@@ -157,9 +163,17 @@ def render_docx_document(
                 f"Field '{field.key}' has an invalid value"
             )
 
-        if field.required:
-            required_tokens[field.key] = token
-        replacements[token] = format_value_for_docx(field, raw_val)
+        formatted = format_value_for_docx(field, raw_val)
+        m_type = mapping.get("mappingType")
+        if m_type == "docx_table_cell":
+            cell_assignments.append((mapping, formatted, field.key, field.required))
+        elif m_type == "docx_blank_line":
+            blank_line_assignments.append((mapping, formatted, field.key, field.required))
+        else:
+            token = mapping["placeholder"]
+            if field.required:
+                required_tokens[field.key] = token
+            replacements[token] = formatted
 
     replaced_tokens: set[str] = set()
 
@@ -186,6 +200,70 @@ def render_docx_document(
                 )
             for table in hf.tables:
                 _walk_table(table, replacements, replaced_tokens)
+
+    # Apply structural table-cell assignments
+    from docx.table import _Cell as DocxCell
+
+    for mapping, formatted, field_key, is_required in cell_assignments:
+        table = _resolve_table(
+            doc,
+            container=mapping.get("container", "body"),
+            section_index=int(mapping.get("sectionIndex", 0)),
+            table_index=int(mapping["tableIndex"]),
+            nested_path=mapping.get("nestedPath") or [],
+        )
+        try:
+            if table is None:
+                raise IndexError("table not found")
+            target_tc = _resolve_tc_cell(
+                table, int(mapping["rowIndex"]), int(mapping["cellIndex"])
+            )
+            if target_tc is None:
+                raise IndexError("cell not found")
+            target_cell = DocxCell(target_tc, table)
+            para = target_cell.paragraphs[0] if target_cell.paragraphs else target_cell.add_paragraph()
+            if para.runs:
+                para.runs[0].text = formatted
+                for extra in para.runs[1:]:
+                    extra.text = ""
+            else:
+                para.add_run(formatted)
+        except (IndexError, AttributeError) as exc:
+            if is_required:
+                raise ValidationError(
+                    f"Target table cell not found for required field '{field_key}'"
+                ) from exc
+
+    # Apply structural blank-line / empty-paragraph assignments
+    for mapping, formatted, field_key, is_required in blank_line_assignments:
+        para = _resolve_paragraph(
+            doc,
+            container=mapping.get("container", "body"),
+            section_index=int(mapping.get("sectionIndex", 0)),
+            paragraph_index=int(mapping["paragraphIndex"]),
+        )
+        if para is None:
+            if is_required:
+                raise ValidationError(
+                    f"Target paragraph not found for required field '{field_key}'"
+                )
+            continue
+        text = para.text or ""
+        if re.search(r"_{3,}", text):
+            new_text = re.sub(r"_{3,}", formatted, text, count=1)
+            if para.runs:
+                para.runs[0].text = new_text
+                for extra in para.runs[1:]:
+                    extra.text = ""
+            else:
+                para.add_run(new_text)
+        else:
+            if para.runs:
+                para.runs[0].text = formatted
+                for extra in para.runs[1:]:
+                    extra.text = ""
+            else:
+                para.add_run(formatted)
 
     missing_required = [
         f"{key} ({token})"
@@ -221,6 +299,7 @@ def render_pdf_document(
     try:
         field_by_pdf_name: dict[str, tuple[Any, Any]] = {}
         required_pdf_names: dict[str, str] = {}
+        bbox_assignments: list[tuple[dict[str, Any], Any, Any]] = []
 
         for field in fields:
             try:
@@ -232,7 +311,6 @@ def render_pdf_document(
                     f"Invalid PDF mapping for field '{field.key}': {exc}"
                 ) from exc
 
-            pdf_name = mapping["pdfFieldName"]
             val_rec = values_by_field_id.get(field.id)
             val_status = (
                 getattr(val_rec.status, "value", val_rec.status)
@@ -250,9 +328,13 @@ def render_pdf_document(
                     f"Field '{field.key}' has an invalid value"
                 )
 
-            if field.required:
-                required_pdf_names[field.key] = pdf_name
-            field_by_pdf_name[pdf_name] = (field, raw_val)
+            if mapping.get("mappingType") == "pdf_bbox":
+                bbox_assignments.append((mapping, field, raw_val))
+            else:
+                pdf_name = mapping["pdfFieldName"]
+                if field.required:
+                    required_pdf_names[field.key] = pdf_name
+                field_by_pdf_name[pdf_name] = (field, raw_val)
 
         populated_names: set[str] = set()
 
@@ -321,6 +403,100 @@ def render_pdf_document(
                 "Required AcroForm field(s) not found in PDF template: "
                 + ", ".join(missing_required)
             )
+
+        # Render coordinate-based pdf_bbox single-line text overlays
+        align_map = {"left": 0, "center": 1, "right": 2}
+        for mapping, field, raw_val in bbox_assignments:
+            page_num = int(mapping["page"])
+            if page_num < 1 or page_num > len(pdf):
+                raise ValidationError(
+                    f"Invalid page number {page_num} for PDF field '{field.key}'"
+                )
+            page = pdf[page_num - 1]
+            x0, y0, x1, y1 = (
+                float(mapping["x0"]),
+                float(mapping["y0"]),
+                float(mapping["x1"]),
+                float(mapping["y1"]),
+            )
+            if (
+                x0 < 0
+                or y0 < 0
+                or x1 <= x0
+                or y1 <= y0
+                or x1 > page.rect.width + 0.5
+                or y1 > page.rect.height + 0.5
+            ):
+                raise ValidationError(
+                    f"Out-of-bounds PDF coordinates for field '{field.key}'"
+                )
+
+            if raw_val is None:
+                continue
+
+            field_type = getattr(field.fieldType, "value", field.fieldType)
+            if field_type == "BOOLEAN":
+                if isinstance(raw_val, bool):
+                    checked = raw_val
+                elif isinstance(raw_val, str):
+                    low = raw_val.strip().lower()
+                    if low in ("true", "yes", "1"):
+                        checked = True
+                    elif low in ("false", "no", "0", ""):
+                        checked = False
+                    else:
+                        raise ValidationError(
+                            f"Invalid boolean value '{raw_val}' for PDF checkbox field '{field.key}'"
+                        )
+                else:
+                    raise ValidationError(
+                        f"Invalid boolean value for PDF checkbox field '{field.key}'"
+                    )
+
+                if not checked:
+                    continue
+
+                w = x1 - x0
+                h = y1 - y0
+                p1 = pymupdf.Point(x0 + w * 0.18, y0 + h * 0.52)
+                p2 = pymupdf.Point(x0 + w * 0.42, y0 + h * 0.78)
+                p3 = pymupdf.Point(x0 + w * 0.82, y0 + h * 0.22)
+                stroke_w = max(0.8, min(w, h) * 0.12)
+                shape = page.new_shape()
+                shape.draw_polyline([p1, p2, p3])
+                shape.finish(color=(0, 0, 0), width=stroke_w, lineCap=1, lineJoin=1)
+                shape.commit()
+                continue
+
+            text = format_value_for_docx(field, raw_val)
+            if not text:
+                continue
+
+            preferred_fs = float(mapping.get("fontSize") or 10.0)
+            min_fs = 6.0
+            align = align_map.get(mapping.get("alignment") or "left", 0)
+            rect = pymupdf.Rect(x0, y0, x1, y1)
+
+            fitted = False
+            fs = preferred_fs
+            while fs >= min_fs:
+                rc = page.insert_textbox(
+                    rect,
+                    text,
+                    fontsize=fs,
+                    fontname="helv",
+                    color=(0, 0, 0),
+                    align=align,
+                )
+                if rc >= 0:
+                    fitted = True
+                    break
+                fs = round(fs - 0.5, 1)
+
+            if not fitted:
+                raise ValidationError(
+                    f"Value for field '{field.key}' does not fit in the configured PDF region even at minimum font size ({min_fs}pt)"
+                )
 
         return pdf.tobytes(deflate=True)
     finally:

@@ -14,6 +14,7 @@ import { Alert } from "../../components/Alert";
 import { EmptyMessage } from "../../components/EmptyMessage";
 import { Modal } from "../../components/Modal";
 import { smartDocumentService, errorMessage } from "../../services";
+import { PdfCoordinatePanel } from "./PdfCoordinatePanel";
 
 const FIELD_TYPES = [
     "TEXT",
@@ -57,9 +58,83 @@ function formatDocxPlaceholder(raw) {
 
 function getMappingValue(field, format) {
     if (!field?.documentMapping) return "";
-    return format === "DOCX"
-        ? field.documentMapping.placeholder || ""
-        : field.documentMapping.pdfFieldName || "";
+    const dm = field.documentMapping;
+    if (format === "DOCX") {
+        if (dm.mappingType === "docx_table_cell") {
+            return `Table ${(dm.tableIndex ?? 0) + 1}, Row ${(dm.rowIndex ?? 0) + 1}, Cell ${(dm.cellIndex ?? 0) + 1} (${dm.labelText || ""})`;
+        }
+        if (dm.mappingType === "docx_blank_line") {
+            return `Paragraph ${(dm.paragraphIndex ?? 0) + 1} (${dm.anchorText || ""})`;
+        }
+        return dm.placeholder || "";
+    }
+    if (dm.mappingType === "pdf_bbox") {
+        return `Page ${dm.page ?? 1} (${dm.x0}, ${dm.y0} → ${dm.x1}, ${dm.y1})`;
+    }
+    return dm.pdfFieldName || "";
+}
+
+function getMappingIdentity(mapping, format) {
+    if (!mapping) return "";
+    if (format === "DOCX") {
+        if (mapping.mappingType === "docx_table_cell") {
+            return `cell:${mapping.container || "body"}:${mapping.sectionIndex ?? 0}:${mapping.tableIndex ?? 0}:${JSON.stringify(mapping.nestedPath || [])}:${mapping.rowIndex ?? 0}:${mapping.cellIndex ?? 0}`;
+        }
+        if (mapping.mappingType === "docx_blank_line") {
+            return `blank:${mapping.container || "body"}:${mapping.sectionIndex ?? 0}:${mapping.paragraphIndex ?? 0}`;
+        }
+        return `ph:${formatDocxPlaceholder(mapping.placeholder || "")}`;
+    }
+    if (mapping.mappingType === "pdf_bbox") {
+        return `bbox:${mapping.page ?? 1}:${mapping.x0}:${mapping.y0}:${mapping.x1}:${mapping.y1}`;
+    }
+    return `pdf:${String(mapping.pdfFieldName || "").trim()}`;
+}
+
+function buildCleanStructuralMapping(loc) {
+    if (!loc) return null;
+    if (loc.mappingType === "docx_table_cell") {
+        return {
+            mappingType: "docx_table_cell",
+            container: loc.container || "body",
+            sectionIndex: loc.sectionIndex ?? 0,
+            tableIndex: loc.tableIndex ?? 0,
+            nestedPath: Array.isArray(loc.nestedPath) ? loc.nestedPath : [],
+            rowIndex: loc.rowIndex ?? 0,
+            cellIndex: loc.cellIndex ?? 0,
+            labelCellIndex:
+                loc.labelCellIndex !== undefined ? loc.labelCellIndex : null,
+            labelText: loc.labelText || "",
+        };
+    }
+    if (loc.mappingType === "docx_blank_line") {
+        return {
+            mappingType: "docx_blank_line",
+            container: loc.container || "body",
+            sectionIndex: loc.sectionIndex ?? 0,
+            paragraphIndex: loc.paragraphIndex ?? 0,
+            anchorText: loc.anchorText || "",
+        };
+    }
+    if (loc.mappingType === "pdf_bbox") {
+        const clean = {
+            mappingType: "pdf_bbox",
+            page: Number(loc.page ?? 1),
+            x0: Number(loc.x0 ?? 0),
+            y0: Number(loc.y0 ?? 0),
+            x1: Number(loc.x1 ?? 0),
+            y1: Number(loc.y1 ?? 0),
+            labelText: loc.labelText || "",
+        };
+        if (loc.fontSize !== undefined && loc.fontSize !== null && loc.fontSize !== "") {
+            clean.fontSize = Number(loc.fontSize);
+        }
+        if (loc.alignment) {
+            clean.alignment = loc.alignment;
+        }
+        return clean;
+    }
+    return null;
 }
 
 const EMPTY_FORM = {
@@ -93,9 +168,15 @@ export function TemplateFieldBuilder({
     const [detectedFields, setDetectedFields] = useState(
         initialDetectedFields
     );
+    const [detectedDetails, setDetectedDetails] = useState([]);
+    const [dismissedIds, setDismissedIds] = useState([]);
+    const [selectedStructuralMapping, setSelectedStructuralMapping] =
+        useState(null);
+    const [selectedSuggestionId, setSelectedSuggestionId] = useState(null);
+    const [sourcePdfUrl, setSourcePdfUrl] = useState("");
     const [loadingDetected, setLoadingDetected] = useState(false);
     const [detectedLoaded, setDetectedLoaded] = useState(
-        initialDetectedFields.length > 0
+        () => (template?.format || "DOCX") !== "DOCX" && initialDetectedFields.length > 0
     );
 
     const [form, setForm] = useState(EMPTY_FORM);
@@ -118,9 +199,6 @@ export function TemplateFieldBuilder({
         currentVersion?.status !== "DRAFT";
 
     useEffect(() => {
-        if (initialDetectedFields.length > 0) {
-            return;
-        }
         if (!projectId || !template?.id || !currentVersion?.id) {
             return;
         }
@@ -137,6 +215,11 @@ export function TemplateFieldBuilder({
                 if (cancelled) return;
                 setDetectedFields(
                     Array.isArray(res?.detectedFields) ? res.detectedFields : []
+                );
+                setDetectedDetails(
+                    Array.isArray(res?.detectedFieldDetails)
+                        ? res.detectedFieldDetails
+                        : []
                 );
                 setDetectedLoaded(true);
             })
@@ -158,7 +241,26 @@ export function TemplateFieldBuilder({
         return () => {
             cancelled = true;
         };
-    }, [projectId, template?.id, currentVersion?.id, initialDetectedFields.length]);
+    }, [projectId, template?.id, currentVersion?.id, format, initialDetectedFields.length]);
+
+    useEffect(() => {
+        if (format !== "FILLABLE_PDF" || !projectId || !template?.id || !currentVersion?.id) {
+            return;
+        }
+        let cancelled = false;
+        smartDocumentService
+            .getVersionSourceUrl(projectId, template.id, currentVersion.id)
+            .then((res) => {
+                if (cancelled) return;
+                setSourcePdfUrl(res?.downloadUrl || "");
+            })
+            .catch(() => {
+                if (!cancelled) setSourcePdfUrl("");
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, [format, projectId, template?.id, currentVersion?.id]);
 
     const sortedFields = useMemo(() => {
         const list = Array.isArray(currentVersion?.fields)
@@ -167,42 +269,69 @@ export function TemplateFieldBuilder({
         return list.sort((a, b) => (a.orderIndex ?? 0) - (b.orderIndex ?? 0));
     }, [currentVersion]);
 
-    const mappedSet = useMemo(() => {
+    const mappedIdentitySet = useMemo(() => {
         const set = new Set();
         sortedFields.forEach((f) => {
-            const val = getMappingValue(f, format).trim();
-            if (val) set.add(val);
+            const id = getMappingIdentity(f.documentMapping, format);
+            if (id) set.add(id);
         });
         return set;
     }, [sortedFields, format]);
 
-    const detectedSet = useMemo(() => {
+    const detectedIdentitySet = useMemo(() => {
         const set = new Set();
         detectedFields.forEach((raw) => {
             const normalized =
                 format === "DOCX"
-                    ? formatDocxPlaceholder(raw)
-                    : String(raw || "").trim();
+                    ? `ph:${formatDocxPlaceholder(raw)}`
+                    : `pdf:${String(raw || "").trim()}`;
             if (normalized) set.add(normalized);
         });
-        return set;
-    }, [detectedFields, format]);
-
-    const unmappedCount = useMemo(() => {
-        let count = 0;
-        detectedSet.forEach((target) => {
-            if (!mappedSet.has(target)) count += 1;
+        detectedDetails.forEach((s) => {
+            const id = getMappingIdentity(s.location, format);
+            if (id) set.add(id);
         });
-        return count;
-    }, [detectedSet, mappedSet]);
+        return set;
+    }, [detectedFields, detectedDetails, format]);
 
     const invalidMappingCount = useMemo(() => {
         if (!detectedLoaded) return 0;
         return sortedFields.filter((f) => {
-            const val = getMappingValue(f, format).trim();
-            return !val || !detectedSet.has(val);
+            const id = getMappingIdentity(f.documentMapping, format);
+            return !id || !detectedIdentitySet.has(id);
         }).length;
-    }, [detectedLoaded, sortedFields, format, detectedSet]);
+    }, [detectedLoaded, sortedFields, format, detectedIdentitySet]);
+
+    const visibleSuggestions = useMemo(() => {
+        const dismissed = new Set(dismissedIds);
+        return detectedDetails.filter((s) => !dismissed.has(s.detectionId));
+    }, [detectedDetails, dismissedIds]);
+
+    const handleUseSuggestion = (suggestion) => {
+        if (isReadOnly || !suggestion) return;
+        const cleanStructural = buildCleanStructuralMapping(suggestion.location);
+        setEditingFieldId(null);
+        setError("");
+        setSelectedSuggestionId(suggestion.detectionId || null);
+        setSelectedStructuralMapping(cleanStructural);
+        setForm({
+            ...EMPTY_FORM,
+            key: suggestion.suggestedKey || "",
+            label: suggestion.label || "",
+            fieldType: suggestion.suggestedFieldType || "TEXT",
+            questionPrompt: suggestion.label
+                ? `Please provide ${suggestion.label}.`
+                : "",
+            mappingValue: cleanStructural
+                ? getMappingValue({ documentMapping: cleanStructural }, format)
+                : suggestion.location?.placeholder ||
+                  suggestion.location?.pdfFieldName ||
+                  "",
+            optionsText: Array.isArray(suggestion.location?.options)
+                ? suggestion.location.options.join(", ")
+                : "",
+        });
+    };
 
     const refreshVersionFromServer = async () => {
         setLoadingVersion(true);
@@ -237,6 +366,7 @@ export function TemplateFieldBuilder({
                 : String(rawDetected || "").trim();
 
         setEditingFieldId(null);
+        setSelectedStructuralMapping(null);
         setError("");
         setForm({
             ...EMPTY_FORM,
@@ -250,6 +380,9 @@ export function TemplateFieldBuilder({
     const handleStartEdit = (field) => {
         const rules = field.validationRules || {};
         setEditingFieldId(field.id);
+        setSelectedStructuralMapping(
+            buildCleanStructuralMapping(field.documentMapping)
+        );
         setError("");
         setSuccess("");
         setForm({
@@ -356,10 +489,10 @@ export function TemplateFieldBuilder({
             setError("Question prompt is required.");
             return;
         }
-        if (!rawMapping) {
+        if (!selectedStructuralMapping && !rawMapping) {
             setError(
                 format === "DOCX"
-                    ? "DOCX placeholder is required (e.g. {{employee_name}})."
+                    ? "DOCX placeholder or structural mapping is required."
                     : "PDF AcroForm field name is required."
             );
             return;
@@ -375,7 +508,11 @@ export function TemplateFieldBuilder({
 
         const documentMapping =
             format === "DOCX"
-                ? { placeholder: formatDocxPlaceholder(rawMapping) }
+                ? selectedStructuralMapping || {
+                      placeholder: formatDocxPlaceholder(rawMapping),
+                  }
+                : selectedStructuralMapping?.mappingType === "pdf_bbox"
+                ? buildCleanStructuralMapping(selectedStructuralMapping)
                 : { pdfFieldName: rawMapping };
 
         const payload = {
@@ -417,6 +554,7 @@ export function TemplateFieldBuilder({
             }
 
             setEditingFieldId(null);
+            setSelectedStructuralMapping(null);
             setForm(EMPTY_FORM);
             await refreshVersionFromServer();
         } catch (err) {
@@ -592,71 +730,224 @@ export function TemplateFieldBuilder({
             </section>
 
             {!isReadOnly && (loadingDetected || detectedLoaded) && (
-                <section className="panel space-y-2">
+                <section className="panel space-y-3">
                     <div className="flex items-center justify-between flex-wrap gap-2">
                         <h3 className="text-sm font-semibold">
-                            Detected Source Placeholders (
-                            {detectedFields.length})
+                            Discovered Source Fields (
+                            {visibleSuggestions.length || detectedFields.length})
                         </h3>
                         {detectedLoaded && (
                             <span className="text-xs text-gray-500">
-                                Mapped: {detectedSet.size - unmappedCount} ·
-                                Unmapped: {unmappedCount}
+                                Mapped: {mappedIdentitySet.size}
                             </span>
                         )}
                     </div>
                     {loadingDetected ? (
                         <p className="text-xs text-gray-500">
-                            Inspecting source document placeholders...
+                            Inspecting source document fields...
                         </p>
+                    ) : visibleSuggestions.length > 0 ? (
+                        <div className="space-y-3">
+                            {[
+                                {
+                                    title: "Explicit Placeholders",
+                                    items: visibleSuggestions.filter(
+                                        (s) =>
+                                            s.detectionMethod === "PLACEHOLDER" &&
+                                            !(s.warnings || []).length
+                                    ),
+                                },
+                                {
+                                    title: "Detected PDF AcroForm Fields",
+                                    items: visibleSuggestions.filter(
+                                        (s) =>
+                                            s.detectionMethod === "PDF_ACROFORM" &&
+                                            !(s.warnings || []).length
+                                    ),
+                                },
+                                {
+                                    title: "Detected PDF Text-Layout Fields",
+                                    items: visibleSuggestions.filter(
+                                        (s) =>
+                                            s.detectionMethod === "PDF_TEXT_LAYOUT" &&
+                                            !(s.warnings || []).length
+                                    ),
+                                },
+                                {
+                                    title: "Automatically Detected Table Fields",
+                                    items: visibleSuggestions.filter(
+                                        (s) =>
+                                            s.detectionMethod === "DOCX_TABLE_CELL" &&
+                                            !(s.warnings || []).length
+                                    ),
+                                },
+                                {
+                                    title: "Blank-Line Fields",
+                                    items: visibleSuggestions.filter(
+                                        (s) =>
+                                            (s.detectionMethod === "DOCX_BLANK_LINE" ||
+                                                s.detectionMethod ===
+                                                    "DOCX_EMPTY_PARAGRAPH") &&
+                                            !(s.warnings || []).length
+                                    ),
+                                },
+                                {
+                                    title: "Ambiguous or Duplicate Fields",
+                                    items: visibleSuggestions.filter(
+                                        (s) => (s.warnings || []).length > 0
+                                    ),
+                                },
+                            ]
+                                .filter((g) => g.items.length > 0)
+                                .map((group) => (
+                                    <div key={group.title} className="space-y-1.5">
+                                        <p className="text-xs font-semibold text-gray-600">
+                                            {group.title} ({group.items.length})
+                                        </p>
+                                        <div className="flex flex-wrap gap-2">
+                                            {group.items.map((s) => {
+                                                const id = getMappingIdentity(
+                                                    s.location,
+                                                    format
+                                                );
+                                                const isMapped =
+                                                    mappedIdentitySet.has(id);
+                                                return (
+                                                    <div
+                                                        key={s.detectionId}
+                                                        className={`text-xs px-2.5 py-1.5 rounded border flex items-center gap-2 ${
+                                                            isMapped
+                                                                ? "bg-green-50 border-green-200 text-green-800"
+                                                                : (s.warnings || []).length > 0
+                                                                ? "bg-amber-50 border-amber-200 text-amber-900"
+                                                                : "bg-white border-gray-300 text-gray-800"
+                                                        }`}
+                                                    >
+                                                        {isMapped && (
+                                                            <CheckCircle2 size={12} />
+                                                        )}
+                                                        <span className="font-medium">
+                                                            {s.label}
+                                                        </span>
+                                                        <code className="text-[10px] opacity-80">
+                                                            {s.suggestedKey}
+                                                        </code>
+                                                        <span className="text-[10px] opacity-70">
+                                                            {s.suggestedFieldType} ·{" "}
+                                                            {Math.round(
+                                                                (s.confidence ?? 0) * 100
+                                                            )}
+                                                            %
+                                                        </span>
+                                                        {(s.warnings || []).length > 0 && (
+                                                            <span className="text-[10px] text-amber-800">
+                                                                ({s.warnings.join(", ")})
+                                                            </span>
+                                                        )}
+                                                        {!isMapped && (
+                                                            <>
+                                                                <button
+                                                                    type="button"
+                                                                    className="text-[11px] font-semibold underline"
+                                                                    onClick={() =>
+                                                                        handleUseSuggestion(
+                                                                            s
+                                                                        )
+                                                                    }
+                                                                >
+                                                                    Use
+                                                                </button>
+                                                                <button
+                                                                    type="button"
+                                                                    className="text-[11px] text-gray-500 hover:text-gray-800"
+                                                                    onClick={() =>
+                                                                        setDismissedIds(
+                                                                            (prev) => [
+                                                                                ...prev,
+                                                                                s.detectionId,
+                                                                            ]
+                                                                        )
+                                                                    }
+                                                                >
+                                                                    Dismiss
+                                                                </button>
+                                                            </>
+                                                        )}
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
+                                    </div>
+                                ))}
+                        </div>
                     ) : detectedFields.length === 0 ? (
                         <p className="text-xs text-gray-500">
-                            No placeholders were detected in the source
-                            document.
+                            No fields were detected in the source document.
                         </p>
                     ) : (
-                        <>
-                            <p className="text-xs text-gray-600">
-                                Click an unmapped placeholder to pre-fill the
-                                field configuration form.
-                            </p>
-                            <div className="flex flex-wrap gap-2">
-                                {detectedFields.map((raw) => {
-                                    const normalized =
-                                        format === "DOCX"
-                                            ? formatDocxPlaceholder(raw)
-                                            : String(raw).trim();
-                                    const isMapped = mappedSet.has(normalized);
-                                    return (
-                                        <button
-                                            key={raw}
-                                            type="button"
-                                            disabled={isMapped}
-                                            onClick={() =>
-                                                handleUseDetectedField(raw)
-                                            }
-                                            className={`text-xs px-2.5 py-1 rounded border flex items-center gap-1 ${
-                                                isMapped
-                                                    ? "bg-green-50 border-green-200 text-green-700 cursor-default"
-                                                    : "bg-white border-gray-300 hover:bg-gray-50 text-gray-800"
-                                            }`}
-                                        >
-                                            {isMapped && (
-                                                <CheckCircle2 size={12} />
-                                            )}
-                                            <code>{normalized || raw}</code>
-                                            <span className="text-[10px] opacity-75">
-                                                {isMapped
-                                                    ? "(Mapped)"
-                                                    : "(Unmapped)"}
-                                            </span>
-                                        </button>
-                                    );
-                                })}
-                            </div>
-                        </>
+                        <div className="flex flex-wrap gap-2">
+                            {detectedFields.map((raw) => {
+                                const normalized =
+                                    format === "DOCX"
+                                        ? formatDocxPlaceholder(raw)
+                                        : String(raw).trim();
+                                const id =
+                                    format === "DOCX"
+                                        ? `ph:${normalized}`
+                                        : `pdf:${normalized}`;
+                                const isMapped = mappedIdentitySet.has(id);
+                                return (
+                                    <button
+                                        key={raw}
+                                        type="button"
+                                        disabled={isMapped}
+                                        onClick={() =>
+                                            handleUseDetectedField(raw)
+                                        }
+                                        className={`text-xs px-2.5 py-1 rounded border flex items-center gap-1 ${
+                                            isMapped
+                                                ? "bg-green-50 border-green-200 text-green-700 cursor-default"
+                                                : "bg-white border-gray-300 hover:bg-gray-50 text-gray-800"
+                                        }`}
+                                    >
+                                        {isMapped && <CheckCircle2 size={12} />}
+                                        <code>{normalized || raw}</code>
+                                        <span className="text-[10px] opacity-75">
+                                            {isMapped
+                                                ? "(Mapped)"
+                                                : "(Unmapped)"}
+                                        </span>
+                                    </button>
+                                );
+                            })}
+                        </div>
                     )}
                 </section>
+            )}
+
+            {!isReadOnly && format === "FILLABLE_PDF" && (
+                <PdfCoordinatePanel
+                    pdfUrl={sourcePdfUrl}
+                    suggestions={visibleSuggestions}
+                    configuredFields={sortedFields}
+                    selectedId={selectedSuggestionId}
+                    onSelectSuggestion={(s) => handleUseSuggestion(s)}
+                    onManualRectCreated={(rect) => {
+                        setEditingFieldId(null);
+                        setSelectedSuggestionId(null);
+                        setSelectedStructuralMapping(rect);
+                        setForm({
+                            ...EMPTY_FORM,
+                            label: rect.labelText || "Manual Field",
+                            key: "manual_field",
+                            questionPrompt: "Please provide Manual Field.",
+                            mappingValue: getMappingValue(
+                                { documentMapping: rect },
+                                format
+                            ),
+                        });
+                    }}
+                />
             )}
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
@@ -705,10 +996,12 @@ export function TemplateFieldBuilder({
                                                         </span>
                                                     )}
                                                     {detectedLoaded &&
-                                                        (!mapping ||
-                                                            !detectedSet.has(
-                                                                mapping.trim()
-                                                            )) && (
+                                                        !detectedIdentitySet.has(
+                                                            getMappingIdentity(
+                                                                field.documentMapping,
+                                                                format
+                                                            )
+                                                        ) && (
                                                             <span className="text-[11px] px-1.5 py-0.5 rounded bg-red-50 border border-red-200 text-red-700 flex items-center gap-1">
                                                                 <AlertTriangle
                                                                     size={11}

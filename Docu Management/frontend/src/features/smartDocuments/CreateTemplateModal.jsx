@@ -174,20 +174,55 @@ export function CreateTemplateModal({
                             </span>
                         </div>
                         <div className="text-gray-700">
-                            Detected {uploadResult.detectedFields?.length ?? 0}{" "}
-                            {format === "DOCX" ? "placeholders" : "AcroForm fields"}:
-                            {uploadResult.detectedFields?.length > 0 && (
-                                <div className="flex flex-wrap gap-1 mt-1.5">
-                                    {uploadResult.detectedFields.map((df) => (
-                                        <span
-                                            key={df}
-                                            className="px-1.5 py-0.5 bg-white border rounded text-gray-800"
-                                        >
-                                            {df}
-                                        </span>
-                                    ))}
-                                </div>
-                            )}
+                            {(() => {
+                                const details = Array.isArray(
+                                    uploadResult.detectedFieldDetails
+                                )
+                                    ? uploadResult.detectedFieldDetails
+                                    : [];
+                                const legacy = Array.isArray(
+                                    uploadResult.detectedFields
+                                )
+                                    ? uploadResult.detectedFields
+                                    : [];
+                                const total =
+                                    details.length > 0
+                                        ? details.length
+                                        : legacy.length;
+                                return (
+                                    <>
+                                        Detected {total}{" "}
+                                        {total === 1 ? "field" : "fields"}:
+                                        {details.length > 0 ? (
+                                            <div className="flex flex-wrap gap-1 mt-1.5">
+                                                {details.map((item) => (
+                                                    <span
+                                                        key={
+                                                            item.detectionId ||
+                                                            item.suggestedKey ||
+                                                            item.label
+                                                        }
+                                                        className="px-1.5 py-0.5 bg-white border rounded text-gray-800"
+                                                    >
+                                                        {item.label}
+                                                    </span>
+                                                ))}
+                                            </div>
+                                        ) : legacy.length > 0 ? (
+                                            <div className="flex flex-wrap gap-1 mt-1.5">
+                                                {legacy.map((df) => (
+                                                    <span
+                                                        key={df}
+                                                        className="px-1.5 py-0.5 bg-white border rounded text-gray-800"
+                                                    >
+                                                        {df}
+                                                    </span>
+                                                ))}
+                                            </div>
+                                        ) : null}
+                                    </>
+                                );
+                            })()}
                         </div>
                     </div>
                 )}

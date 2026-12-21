@@ -165,6 +165,24 @@ async def create_draft_version(
 
 
 @router.get(
+    "/{template_id}/versions/{version_id}/source-url",
+)
+async def get_version_source_url(
+    project_id: str,
+    template_id: str,
+    version_id: str,
+    user=Depends(get_current_user),
+):
+    """Return an authorized presigned URL for inspecting the exact version source file."""
+    return await template_controller.get_version_source_url(
+        project_id=project_id,
+        template_id=template_id,
+        version_id=version_id,
+        user=user,
+    )
+
+
+@router.get(
     "/{template_id}/versions/{version_id}/detected-fields",
     response_model=TemplateDetectedFieldsResponse,
 )

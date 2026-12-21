@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 from datetime import datetime
 from enum import Enum
-from typing import Any, Optional
+from typing import Any, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -78,18 +78,77 @@ class PdfAcroFormMapping(BaseModel):
         return cleaned
 
 
+class PdfBboxMapping(BaseModel):
+    """Strict coordinate mapping schema for text-based PDF overlay regions."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    mappingType: Literal["pdf_bbox"] = "pdf_bbox"
+    page: int = Field(..., ge=1)
+    x0: float = Field(..., ge=0)
+    y0: float = Field(..., ge=0)
+    x1: float = Field(..., gt=0)
+    y1: float = Field(..., gt=0)
+    labelText: str = Field(..., min_length=1, max_length=128)
+    fontSize: Optional[float] = Field(default=None, ge=6, le=72)
+    alignment: Optional[Literal["left", "center", "right"]] = None
+
+    @model_validator(mode="after")
+    def validate_bounds(self) -> "PdfBboxMapping":
+        if self.x1 <= self.x0:
+            raise ValueError("x1 must be greater than x0")
+        if self.y1 <= self.y0:
+            raise ValueError("y1 must be greater than y0")
+        return self
+
+
+class DocxTableCellMapping(BaseModel):
+    """Strict structural mapping schema for an empty DOCX table cell."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    mappingType: Literal["docx_table_cell"] = "docx_table_cell"
+    container: Literal["body", "header", "footer"] = "body"
+    sectionIndex: int = Field(default=0, ge=0)
+    tableIndex: int = Field(..., ge=0)
+    nestedPath: list[list[int]] = Field(default_factory=list)
+    rowIndex: int = Field(..., ge=0)
+    cellIndex: int = Field(..., ge=0)
+    labelCellIndex: Optional[int] = Field(default=None, ge=0)
+    labelText: str = Field(..., min_length=1, max_length=128)
+
+
+class DocxBlankLineMapping(BaseModel):
+    """Strict structural mapping schema for a DOCX blank-line or empty-paragraph destination."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    mappingType: Literal["docx_blank_line"] = "docx_blank_line"
+    container: Literal["body", "header", "footer"] = "body"
+    sectionIndex: int = Field(default=0, ge=0)
+    paragraphIndex: int = Field(..., ge=0)
+    anchorText: str = Field(..., min_length=1, max_length=128)
+
+
 def validate_document_mapping(
     template_format: TemplateFormat | str,
     raw_mapping: dict[str, Any],
-) -> dict[str, str]:
+) -> dict[str, Any]:
     """Validate and normalize documentMapping according to template format."""
     if not isinstance(raw_mapping, dict):
         raise ValueError("documentMapping must be a JSON object")
 
     fmt = template_format.value if isinstance(template_format, TemplateFormat) else str(template_format)
     if fmt == TemplateFormat.DOCX.value:
+        m_type = raw_mapping.get("mappingType")
+        if m_type == "docx_table_cell":
+            return DocxTableCellMapping.model_validate(raw_mapping).model_dump()
+        if m_type == "docx_blank_line":
+            return DocxBlankLineMapping.model_validate(raw_mapping).model_dump()
         return DocxDocumentMapping.model_validate(raw_mapping).model_dump()
     if fmt == TemplateFormat.FILLABLE_PDF.value:
+        if raw_mapping.get("mappingType") == "pdf_bbox":
+            return PdfBboxMapping.model_validate(raw_mapping).model_dump()
         return PdfAcroFormMapping.model_validate(raw_mapping).model_dump()
     raise ValueError(f"Unsupported template format: {fmt}")
 
@@ -291,7 +350,9 @@ class TemplateSourceUploadResponse(BaseModel):
     versionNumber: int
     format: TemplateFormat
     detectedFields: list[str] = Field(default_factory=list)
+    detectedFieldDetails: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class TemplateDetectedFieldsResponse(BaseModel):
     detectedFields: list[str] = Field(default_factory=list)
+    detectedFieldDetails: list[dict[str, Any]] = Field(default_factory=list)
