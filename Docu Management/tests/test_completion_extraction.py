@@ -962,3 +962,97 @@ def test_date_evidence_verification_and_ambiguity_preservation(extraction_env):
             )["value"]
             == "2027-02-01"
         )
+
+
+def test_clarification_combiner_single_question_and_field_contracts():
+    from types import SimpleNamespace
+    from app.services.completion_session_service import CompletionSessionService
+    from app.services.completion_validation_service import validate_field_value
+
+    # 1. Partial date combiner: "25 of this month" + "December 2026" -> "2026-12-25"
+    assert (
+        CompletionSessionService._try_combine_partial_date(
+            "he joins from 25 of this month", "December 2026"
+        )
+        == "2026-12-25"
+    )
+    # 2. Partial date combiner: "25 December" + "year is 2026" -> "2026-12-25"
+    assert (
+        CompletionSessionService._try_combine_partial_date(
+            "25 December", "year is 2026"
+        )
+        == "2026-12-25"
+    )
+    # 3. Single-question policy: when clarification is pending, next_question is suppressed
+    reply = CompletionSessionService._build_assistant_reply(
+        applied_updates=[],
+        ambiguous_fields=[{"fieldKey": "joining_date", "reason": "Month and year missing"}],
+        rejected_candidates=[],
+        next_question=None,
+        session_status="IN_PROGRESS",
+        fields_by_key={"joining_date": SimpleNamespace(fieldType="DATE", label="Joining Date")},
+        message_summary="",
+    )
+    assert reply.count("?") <= 1
+    assert "(extracted)" not in reply and "(rejected)" not in reply
+
+    # 4. Preferred name "x" accepted when permitted by schema
+    pref_field = SimpleNamespace(fieldType="TEXT", label="Preferred Name", validationRules={})
+    res_x = validate_field_value(pref_field, "x")
+    assert res_x.status == "VALID"
+    assert res_x.normalized_value == "x"
+
+    # 5. Leading-zero identifier "002" preserved on TEXT field
+    id_field = SimpleNamespace(fieldType="TEXT", label="Employee ID", validationRules={})
+    res_id = validate_field_value(id_field, "002")
+    assert res_id.status == "VALID"
+    assert res_id.normalized_value == "002"
+
+
+def test_clarification_never_includes_ready_banner():
+    from types import SimpleNamespace
+    from app.services.completion_session_service import CompletionSessionService
+
+    reply = CompletionSessionService._build_assistant_reply(
+        applied_updates=[],
+        ambiguous_fields=[{"fieldKey": "joining_date", "reason": "Month and year missing"}],
+        rejected_candidates=[],
+        next_question=None,
+        session_status="READY",
+        fields_by_key={"joining_date": SimpleNamespace(fieldType="DATE", label="Date of Joining")},
+        message_summary="",
+    )
+    assert "All required information is complete" not in reply
+    assert reply.count("?") <= 1
+
+
+def test_actor_subject_context_and_reporting_manager_contract():
+    from types import SimpleNamespace
+    from app.services.completion.field_extraction_service import _SYSTEM_INSTRUCTION
+    from app.services.completion_session_service import CompletionSessionService
+    from app.services.completion_validation_service import validate_field_value
+
+    assert "Actor:" in _SYSTEM_INSTRUCTION
+    assert "Subject:" in _SYSTEM_INSTRUCTION
+    assert "third person" in _SYSTEM_INSTRUCTION
+
+    # Reporting Manager as TEXT accepts alphanumeric IDs like AJ01
+    rm_text = SimpleNamespace(fieldType="TEXT", label="Reporting Manager", validationRules={})
+    assert validate_field_value(rm_text, "AJ01").status == "VALID"
+
+    # Reporting Manager as NUMBER rejects AJ01 and accepts numeric 01
+    rm_num = SimpleNamespace(fieldType="NUMBER", label="Reporting Manager", validationRules={})
+    assert validate_field_value(rm_num, "AJ01").status == "INVALID"
+    assert validate_field_value(rm_num, "01").status == "VALID"
+
+    # Explicit completion message when READY and no unresolved items
+    ready_reply = CompletionSessionService._build_assistant_reply(
+        applied_updates=[{"fieldKey": "reporting_manager", "value": "01"}],
+        ambiguous_fields=[],
+        rejected_candidates=[],
+        next_question=None,
+        session_status="READY",
+        fields_by_key={"reporting_manager": rm_num},
+        message_summary="",
+    )
+    assert "collected and validated" in ready_reply

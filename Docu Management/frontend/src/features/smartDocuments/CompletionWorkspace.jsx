@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, CheckCircle2 } from "lucide-react";
+import { ArrowLeft, CheckCircle2, ChevronDown, ChevronRight } from "lucide-react";
 import { smartDocumentService, errorMessage } from "../../services";
 import { Alert } from "../../components/Alert";
 import { CompletionChatPanel } from "./CompletionChatPanel";
@@ -28,6 +28,7 @@ export function CompletionWorkspace({
     const [finalizing, setFinalizing] = useState(false);
     const [downloading, setDownloading] = useState(false);
     const [showFinalizeModal, setShowFinalizeModal] = useState(false);
+    const [showFieldReview, setShowFieldReview] = useState(false);
 
     const isMountedRef = useRef(true);
     const activeKeyRef = useRef(`${projectId}:${sessionId}`);
@@ -364,14 +365,6 @@ export function CompletionWorkspace({
             <section className="panel space-y-3">
                 <div className="flex items-center justify-between flex-wrap gap-2">
                     <div className="flex items-center gap-3">
-                        <button
-                            type="button"
-                            className="btn btn-secondary"
-                            onClick={onBackToTemplates}
-                        >
-                            <ArrowLeft size={15} />
-                            Templates
-                        </button>
                         <div>
                             <h2 className="font-semibold text-lg">
                                 {template?.name || "Completion Session"}
@@ -429,25 +422,57 @@ export function CompletionWorkspace({
 
             <Alert type="error" message={error} onDismiss={() => setError("")} />
 
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                <CompletionChatPanel
-                    key={session.id}
-                    isReadOnly={isReadOnly}
-                    sending={sendingMessage}
-                    error={chatError}
-                    onDismissError={() => setChatError("")}
-                    defaultNextQuestion={defaultNextQuestion}
-                    onSendMessage={handleSendMessage}
-                />
+            <CompletionChatPanel
+                key={session.id}
+                templateName={
+                    session.templateName || template?.name || "Document"
+                }
+                isReadOnly={isReadOnly}
+                sending={sendingMessage}
+                error={chatError}
+                onDismissError={() => setChatError("")}
+                defaultNextQuestion={defaultNextQuestion}
+                onSendMessage={handleSendMessage}
+            />
 
-                <FieldReviewPanel
-                    fields={session.fields}
-                    templateFields={template?.publishedVersion?.fields}
-                    isReadOnly={isReadOnly}
-                    savingFieldKey={savingFieldKey}
-                    onSaveField={handleSaveField}
-                />
-            </div>
+            <section className="sd-panel" style={{ padding: "0.85rem 1.15rem" }}>
+                <button
+                    type="button"
+                    className="w-full flex items-center justify-between gap-2 text-left"
+                    onClick={() => setShowFieldReview((prev) => !prev)}
+                    aria-expanded={showFieldReview}
+                >
+                    <div className="flex items-center gap-2">
+                        {showFieldReview ? (
+                            <ChevronDown size={16} />
+                        ) : (
+                            <ChevronRight size={16} />
+                        )}
+                        <span className="font-semibold text-sm">
+                            Review your answers
+                        </span>
+                        <span className="text-xs text-gray-500">
+                            ({validRequiredCount} of {requiredFields.length}{" "}
+                            required fields completed)
+                        </span>
+                    </div>
+                    <span className="text-xs text-blue-600 font-medium">
+                        {showFieldReview ? "Hide" : "Show"}
+                    </span>
+                </button>
+
+                {showFieldReview && (
+                    <div className="mt-3 pt-3 border-t border-gray-200">
+                        <FieldReviewPanel
+                            fields={session.fields}
+                            templateFields={template?.publishedVersion?.fields}
+                            isReadOnly={isReadOnly}
+                            savingFieldKey={savingFieldKey}
+                            onSaveField={handleSaveField}
+                        />
+                    </div>
+                )}
+            </section>
 
             <DraftPreviewPanel
                 session={session}

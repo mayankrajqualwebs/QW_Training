@@ -18,6 +18,7 @@ import { OverviewPage } from "../pages/OverviewPage";
 import { ProjectsPage } from "../pages/ProjectsPage";
 import { FilesPage } from "../pages/FilesPage";
 import { SmartDocumentsPage } from "../pages/SmartDocumentsPage";
+import { SmartDocumentCompletionPage } from "../pages/SmartDocumentCompletionPage";
 import { ApiKeysPage } from "../pages/ApiKeysPage";
 import { AnalyticsPage } from "../pages/AnalyticsPage";
 import { SettingsPage } from "../pages/SettingsPage";
@@ -171,6 +172,15 @@ export function AppRoutes() {
                 <Route path="analytics" element={<AnalyticsPage />} />
                 <Route path="settings" element={<SettingsPage />} />
             </Route>
+
+            <Route
+                path="/workspace/smart-documents/sessions/:sessionId"
+                element={
+                    <WorkspaceProvider>
+                        <SmartDocumentCompletionPage />
+                    </WorkspaceProvider>
+                }
+            />
 
 
             <Route path="/admin" element={<AdminRoute />}>

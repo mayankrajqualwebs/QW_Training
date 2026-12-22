@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { useWorkspace } from "../hooks/useWorkspace";
 import { smartDocumentService, errorMessage } from "../services";
 import { Alert } from "../components/Alert";
@@ -11,6 +12,7 @@ import { TemplateFieldBuilder } from "../features/smartDocuments/TemplateFieldBu
 import "../styles/smartDocuments.css";
 
 export function SmartDocumentsPage() {
+    const navigate = useNavigate();
     const { projectId, selectedProject, selectedOrganization } = useWorkspace();
     const canManageTemplates =
         selectedOrganization?.role === "OWNER" ||
@@ -143,6 +145,9 @@ export function SmartDocumentsPage() {
                 return;
             }
             setSession(created);
+            navigate(`/workspace/smart-documents/sessions/${created.id}`, {
+                state: { initialSession: created, template },
+            });
         } catch (err) {
             if (
                 !isMountedRef.current ||
