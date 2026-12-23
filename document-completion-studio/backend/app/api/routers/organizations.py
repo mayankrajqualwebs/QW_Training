@@ -6,6 +6,7 @@ Delegates request execution to OrganizationController.
 """
 
 from fastapi import APIRouter, Depends, status
+from prisma.errors import UniqueViolationError
 
 from app.controllers.organization_controller import organization_controller
 from app.core.dependencies import get_current_user
@@ -67,33 +68,52 @@ async def bootstrap_personal_workspace(
         }
 
     slug = f"studio-{user.id}"
-    org = await prisma.organization.create(
-        data={
-            "name": "Personal Workspace",
-            "slug": slug,
-            "createdById": user.id,
-        }
-    )
-    await prisma.membership.create(
-        data={
-            "userId": user.id,
-            "organizationId": org.id,
+    try:
+        async with prisma.tx() as tx:
+            org = await tx.organization.create(
+                data={
+                    "name": "Personal Workspace",
+                    "slug": slug,
+                    "createdById": user.id,
+                }
+            )
+            await tx.membership.create(
+                data={
+                    "userId": user.id,
+                    "organizationId": org.id,
+                    "role": "OWNER",
+                }
+            )
+            await tx.project.create(
+                data={
+                    "name": "Default Workspace",
+                    "slug": "default",
+                    "organizationId": org.id,
+                }
+            )
+        return {
+            "id": org.id,
+            "name": org.name,
+            "slug": org.slug,
             "role": "OWNER",
         }
-    )
-    await prisma.project.create(
-        data={
-            "name": "Default Workspace",
-            "slug": "default",
-            "organizationId": org.id,
-        }
-    )
-    return {
-        "id": org.id,
-        "name": org.name,
-        "slug": org.slug,
-        "role": "OWNER",
-    }
+    except UniqueViolationError:
+        existing_after_conflict = await prisma.membership.find_first(
+            where={"userId": user.id},
+            include={"organization": True},
+        )
+        if existing_after_conflict and existing_after_conflict.organization:
+            return {
+                "id": existing_after_conflict.organization.id,
+                "name": existing_after_conflict.organization.name,
+                "slug": existing_after_conflict.organization.slug,
+                "role": getattr(
+                    existing_after_conflict.role,
+                    "value",
+                    existing_after_conflict.role,
+                ),
+            }
+        raise
 
 
 @router.get(

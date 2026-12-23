@@ -14,6 +14,9 @@ function StudioShell({ children }) {
         projects,
         projectId,
         setProjectId,
+        loading,
+        error,
+        refreshWorkspace,
     } = useWorkspace();
 
     return (
@@ -61,7 +64,32 @@ function StudioShell({ children }) {
                     </button>
                 </div>
             </header>
-            <main className="flex-1 p-5">{children}</main>
+            <main className="flex-1 p-5">
+                {loading ? (
+                    <div className="p-8 text-slate-600">
+                        Initializing workspace...
+                    </div>
+                ) : error ? (
+                    <div
+                        role="alert"
+                        className="max-w-lg mx-auto mt-10 p-6 bg-white border border-red-200 rounded-lg shadow-sm"
+                    >
+                        <h2 className="text-base font-semibold text-red-700">
+                            Unable to initialize workspace
+                        </h2>
+                        <p className="mt-2 text-sm text-slate-600">{error}</p>
+                        <button
+                            type="button"
+                            onClick={refreshWorkspace}
+                            className="mt-4 px-4 py-2 text-sm font-medium text-white bg-slate-900 rounded hover:bg-slate-800"
+                        >
+                            Retry
+                        </button>
+                    </div>
+                ) : (
+                    children
+                )}
+            </main>
         </div>
     );
 }
