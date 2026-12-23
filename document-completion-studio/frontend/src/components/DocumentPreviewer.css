@@ -1,0 +1,58 @@
+/* Scoped styles for DocumentPreviewer (PDF & DOCX) */
+
+.doc-preview-viewport {
+    position: relative;
+    isolation: isolate;
+    overflow: auto;
+    background: var(--surface-muted, #f1f4f9);
+}
+
+.docx-preview-container {
+    min-height: 100%;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+.docx-preview-container .docx-wrapper {
+    background: transparent !important;
+    padding: 16px !important;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+    min-width: 0;
+    box-sizing: border-box;
+}
+
+.docx-preview-container section.docx {
+    max-width: 100% !important;
+    height: auto !important;
+    min-height: auto !important;
+    margin: 0 auto !important;
+    background: #ffffff !important;
+    box-shadow: 0 1px 4px rgba(16, 24, 40, 0.12) !important;
+    border-radius: 4px;
+    box-sizing: border-box !important;
+    overflow-wrap: break-word;
+}
+
+/* Ensure embedded images, diagrams, and SVGs are never clipped on the right */
+.docx-preview-container section.docx img,
+.docx-preview-container section.docx svg,
+.docx-preview-container section.docx canvas {
+    max-width: 100% !important;
+    height: auto !important;
+    object-fit: contain;
+}
+
+.docx-preview-container section.docx p,
+.docx-preview-container section.docx div,
+.docx-preview-container section.docx span,
+.docx-preview-container section.docx article {
+    max-width: 100% !important;
+    box-sizing: border-box;
+}
+
+.docx-preview-container section.docx table {
+    max-width: 100% !important;
+}
