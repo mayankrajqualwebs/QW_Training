@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Send, AlertCircle, CheckCircle2, HelpCircle } from "lucide-react";
 import { Alert } from "../../components/Alert";
 
@@ -24,6 +24,7 @@ function buildBoundedContext(turns) {
 }
 
 export function CompletionChatPanel({
+    templateName = "Document",
     isReadOnly,
     sending,
     error,
@@ -33,13 +34,35 @@ export function CompletionChatPanel({
 }) {
     const [input, setInput] = useState("");
     const [turns, setTurns] = useState([]);
+    const messagesEndRef = useRef(null);
+    const submittingRef = useRef(false);
+
+    const openingMessage = defaultNextQuestion?.questionPrompt
+        ? `Hello! I'll help you complete your ${templateName}. I'll ask you a few questions, one at a time, and you can answer naturally. If anything needs correcting, we'll review it together before generating your document.\n\n${defaultNextQuestion.questionPrompt}`
+        : `Hello! I'll help you complete your ${templateName}. All required fields are already filled in — you can review them or ask me to update anything before generating your document.`;
+
+    const displayTurns =
+        turns.length > 0
+            ? turns
+            : [
+                  {
+                      id: "assistant-opening",
+                      role: "assistant",
+                      content: openingMessage,
+                  },
+              ];
+
+    useEffect(() => {
+        messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    }, [displayTurns.length, sending]);
 
     const handleSubmit = async (e) => {
         e.preventDefault();
         const trimmed = input.trim();
-        if (!trimmed || sending || isReadOnly) return;
+        if (!trimmed || sending || isReadOnly || submittingRef.current) return;
+        submittingRef.current = true;
 
-        const context = buildBoundedContext(turns);
+        const context = buildBoundedContext(displayTurns);
         setInput("");
 
         const userTurn = {
@@ -47,126 +70,101 @@ export function CompletionChatPanel({
             role: "user",
             content: trimmed,
         };
-        setTurns((prev) => [...prev, userTurn]);
+        setTurns((prev) =>
+            prev.length === 0
+                ? [
+                      {
+                          id: "assistant-opening",
+                          role: "assistant",
+                          content: openingMessage,
+                      },
+                      userTurn,
+                  ]
+                : [...prev, userTurn]
+        );
 
-        const response = await onSendMessage(trimmed, context);
-        if (response) {
-            const assistantText =
-                response.messageSummary ||
-                response.nextQuestion?.questionPrompt ||
-                "Updated your completion session.";
-            const assistantTurn = {
-                id: `a-${Date.now()}`,
-                role: "assistant",
-                content: assistantText,
-                appliedUpdates: response.appliedUpdates || [],
-                rejectedCandidates: response.rejectedCandidates || [],
-                ambiguousFields: response.ambiguousFields || [],
-                nextQuestion: response.nextQuestion || null,
-            };
-            setTurns((prev) => [...prev, assistantTurn]);
+        try {
+            const response = await onSendMessage(trimmed, context);
+            if (response) {
+                const parts = [];
+                if (response.assistantReply) {
+                    parts.push(response.assistantReply);
+                } else {
+                    if (response.messageSummary) {
+                        parts.push(response.messageSummary);
+                    }
+                    if (response.nextQuestion?.questionPrompt) {
+                        parts.push(response.nextQuestion.questionPrompt);
+                    } else if (!response.messageSummary) {
+                        parts.push(
+                            "Got it — all required information is ready for your review."
+                        );
+                    }
+                }
+                const assistantTurn = {
+                    id: `a-${Date.now()}`,
+                    role: "assistant",
+                    content: parts.join("\n\n"),
+                    appliedUpdates: response.appliedUpdates || [],
+                    rejectedCandidates: response.rejectedCandidates || [],
+                    ambiguousFields: response.ambiguousFields || [],
+                    nextQuestion: response.nextQuestion || null,
+                };
+                setTurns((prev) => [...prev, assistantTurn]);
+            }
+        } finally {
+            submittingRef.current = false;
         }
     };
 
-    const latestNextQuestion =
-        [...turns].reverse().find((t) => t.role === "assistant")?.nextQuestion ??
-        defaultNextQuestion;
-
     return (
-        <section className="panel flex flex-col gap-3">
+        <section className="sd-panel" style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
             <div>
-                <h3 className="font-semibold text-base">Conversational Assistant</h3>
-                <p className="muted-text text-xs">
-                    Answer in natural language or correct previously provided values.
+                <h3 className="sd-section-title">Conversational Assistant</h3>
+                <p className="sd-subtitle">
+                    Answer naturally or ask to update any field.
                 </p>
             </div>
 
-            {latestNextQuestion && !isReadOnly && (
-                <div className="border border-blue-200 bg-blue-50/40 rounded p-3 text-sm">
-                    <div className="font-medium text-blue-900">
-                        Next Question ({latestNextQuestion.label})
-                    </div>
-                    <div className="text-blue-800 mt-1">
-                        {latestNextQuestion.questionPrompt}
-                    </div>
-                </div>
-            )}
-
             <Alert type="error" message={error} onDismiss={onDismissError} />
 
-            <div className="border rounded-md p-3 max-h-96 overflow-y-auto space-y-3 bg-gray-50/40">
-                {turns.length === 0 ? (
-                    <p className="text-sm text-gray-500">
-                        No messages yet. Provide your information below to fill out the document.
-                    </p>
-                ) : (
-                    turns.map((turn) => (
+            <div className="border rounded-lg p-4 min-h-[340px] max-h-[520px] overflow-y-auto space-y-3 bg-gray-50/40">
+                {displayTurns.map((turn) => (
                         <div
                             key={turn.id}
-                            className={`rounded-md p-3 text-sm ${
+                            className={`rounded-lg p-3.5 text-sm max-w-[85%] ${
                                 turn.role === "user"
-                                    ? "bg-white border border-gray-200 ml-6"
-                                    : "bg-slate-50 border border-slate-200 mr-6"
+                                    ? "bg-blue-600 text-white ml-auto"
+                                    : "bg-white border border-gray-200 mr-auto"
                             }`}
                         >
-                            <div className="text-xs font-semibold uppercase text-gray-500 mb-1">
+                            <div
+                                className={`text-[11px] font-semibold uppercase mb-1 ${
+                                    turn.role === "user"
+                                        ? "text-blue-100"
+                                        : "text-gray-500"
+                                }`}
+                            >
                                 {turn.role === "user" ? "You" : "Assistant"}
                             </div>
-                            <p className="text-gray-800">{turn.content}</p>
-
-                            {turn.appliedUpdates?.length > 0 && (
-                                <div className="mt-2 space-y-1">
-                                    {turn.appliedUpdates.map((upd) => (
-                                        <div
-                                            key={`${turn.id}-${upd.fieldKey}`}
-                                            className="flex items-center gap-1.5 text-xs text-green-700"
-                                        >
-                                            <CheckCircle2 size={13} />
-                                            <span>
-                                                <strong>{upd.fieldKey}</strong> ({upd.changeType}):{" "}
-                                                {String(upd.value)}
-                                            </span>
-                                        </div>
-                                    ))}
-                                </div>
-                            )}
-
-                            {turn.rejectedCandidates?.length > 0 && (
-                                <div className="mt-2 space-y-1">
-                                    {turn.rejectedCandidates.map((rej) => (
-                                        <div
-                                            key={`${turn.id}-rej-${rej.fieldKey}`}
-                                            className="flex items-center gap-1.5 text-xs text-red-700"
-                                        >
-                                            <AlertCircle size={13} />
-                                            <span>
-                                                <strong>{rej.fieldKey}</strong> rejected:{" "}
-                                                {rej.reason}
-                                            </span>
-                                        </div>
-                                    ))}
-                                </div>
-                            )}
-
-                            {turn.ambiguousFields?.length > 0 && (
-                                <div className="mt-2 space-y-1">
-                                    {turn.ambiguousFields.map((amb) => (
-                                        <div
-                                            key={`${turn.id}-amb-${amb.fieldKey}`}
-                                            className="flex items-center gap-1.5 text-xs text-amber-700"
-                                        >
-                                            <HelpCircle size={13} />
-                                            <span>
-                                                <strong>{amb.fieldKey}</strong> needs clarification:{" "}
-                                                {amb.reason}
-                                            </span>
-                                        </div>
-                                    ))}
-                                </div>
-                            )}
+                            <p
+                                className={`whitespace-pre-line ${
+                                    turn.role === "user"
+                                        ? "text-white"
+                                        : "text-gray-800"
+                                }`}
+                            >
+                                {turn.content}
+                            </p>
                         </div>
                     ))
+                }
+                {sending && (
+                    <div className="rounded-lg p-3 text-sm bg-white border border-gray-200 mr-auto max-w-[85%] text-gray-500 italic">
+                        Assistant is typing...
+                    </div>
                 )}
+                <div ref={messagesEndRef} />
             </div>
 
             <form onSubmit={handleSubmit} className="flex gap-2">

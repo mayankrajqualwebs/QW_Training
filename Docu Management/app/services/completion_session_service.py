@@ -260,6 +260,9 @@ class CompletionSessionService:
 
         fields = getattr(session.templateVersion, "fields", None) or []
         fields_by_key = {f.key: f for f in fields}
+        if not hasattr(self, "_pending_clarifications"):
+            self._pending_clarifications: dict[str, dict[str, Any]] = {}
+        pending_clarification = self._pending_clarifications.get(session.id)
 
         seen_keys: set[str] = set()
         for item in answers:
@@ -448,7 +451,14 @@ class CompletionSessionService:
         user_id: str,
         message: str,
         conversation_context: list[CompletionContextTurn] | None = None,
+        client_message_id: str | None = None,
     ) -> dict[str, Any]:
+        if not hasattr(self, "_recent_message_responses"):
+            self._recent_message_responses: dict[tuple[str, str], dict[str, Any]] = {}
+        if client_message_id:
+            cached = self._recent_message_responses.get((session_id, client_message_id))
+            if cached is not None:
+                return cached
         session = await self._get_authorized_session(
             project_id=project_id,
             session_id=session_id,
@@ -463,6 +473,9 @@ class CompletionSessionService:
 
         fields = getattr(session.templateVersion, "fields", None) or []
         fields_by_key = {f.key: f for f in fields}
+        if not hasattr(self, "_pending_clarifications"):
+            self._pending_clarifications: dict[str, dict[str, Any]] = {}
+        pending_clarification = self._pending_clarifications.get(session.id)
         current_values = getattr(session, "values", None) or []
         expected_version_by_field_id = {
             v.templateFieldId: v.version for v in current_values
@@ -473,6 +486,7 @@ class CompletionSessionService:
             fields=fields,
             current_values=current_values,
             conversation_context=conversation_context,
+            pending_clarification=pending_clarification,
         )
 
         # Combine extracted_values and corrections (corrections take precedence per key)
@@ -556,6 +570,28 @@ class CompletionSessionService:
                     }
                 )
 
+        # Deterministic partial-date clarification combiner:
+        # If a DATE field is pending clarification (e.g. "25 of this month" or "25 December")
+        # and the user supplies the missing month/year (e.g. "December 2026" or "year is 2026"),
+        # combine them into an ISO-8601 date and validate.
+        if (
+            pending_clarification
+            and pending_clarification.get("fieldType") == "DATE"
+            and pending_clarification.get("fieldKey") in fields_by_key
+            and pending_clarification.get("fieldKey") not in candidate_map
+        ):
+            combined_iso = self._try_combine_partial_date(
+                pending_clarification.get("previousCandidate") or "",
+                message,
+            )
+            if combined_iso:
+                candidate_map[pending_clarification["fieldKey"]] = (
+                    combined_iso,
+                    "extracted",
+                    "explicit",
+                    f"{pending_clarification.get('previousCandidate', '')} {message}".strip(),
+                )
+
         if updates:
             updated_session, stale_field_ids = (
                 await self.session_repo.upsert_values_and_recalculate_status(
@@ -602,14 +638,186 @@ class CompletionSessionService:
                 )
                 ambiguous_keys.add(rej["fieldKey"])
 
-        return {
+        natural_reply = (getattr(extraction, "natural_reply", None) or "").strip()
+        has_unresolved = bool(ambiguous_fields or rejected_candidates)
+
+        # Update or clear explicit clarification state
+        applied_keys = {u["fieldKey"] for u in applied_updates}
+        if pending_clarification and pending_clarification["fieldKey"] in applied_keys:
+            self._pending_clarifications.pop(session.id, None)
+        elif ambiguous_fields:
+            first_amb = ambiguous_fields[0]
+            amb_field = fields_by_key.get(first_amb["fieldKey"])
+            prev_cand = (
+                pending_clarification.get("previousCandidate")
+                if pending_clarification
+                and pending_clarification.get("fieldKey") == first_amb["fieldKey"]
+                else None
+            )
+            self._pending_clarifications[session.id] = {
+                "fieldKey": first_amb["fieldKey"],
+                "label": amb_field.label if amb_field else first_amb["fieldKey"],
+                "fieldType": (
+                    getattr(amb_field.fieldType, "value", amb_field.fieldType)
+                    if amb_field
+                    else "TEXT"
+                ),
+                "previousCandidate": prev_cand or message,
+                "reason": first_amb["reason"],
+            }
+        elif rejected_candidates:
+            first_rej = rejected_candidates[0]
+            rej_field = fields_by_key.get(first_rej["fieldKey"])
+            self._pending_clarifications[session.id] = {
+                "fieldKey": first_rej["fieldKey"],
+                "label": rej_field.label if rej_field else first_rej["fieldKey"],
+                "fieldType": (
+                    getattr(rej_field.fieldType, "value", rej_field.fieldType)
+                    if rej_field
+                    else "TEXT"
+                ),
+                "previousCandidate": str(first_rej.get("candidateValue") or message),
+                "reason": first_rej["reason"],
+            }
+
+        if (
+            natural_reply
+            and not has_unresolved
+            and natural_reply.count("?") <= 1
+            and not any(
+                f"({tag})" in natural_reply
+                for tag in ("extracted", "corrected", "rejected")
+            )
+        ):
+            assistant_reply = natural_reply
+        else:
+            assistant_reply = self._build_assistant_reply(
+                applied_updates=applied_updates,
+                ambiguous_fields=ambiguous_fields,
+                rejected_candidates=rejected_candidates,
+                next_question=None if has_unresolved else next_question,
+                session_status=serialized.get("status", "IN_PROGRESS"),
+                fields_by_key=fields_by_key,
+                message_summary=extraction.message_summary,
+            )
+
+        response_payload = {
             "session": serialized,
             "messageSummary": extraction.message_summary,
             "appliedUpdates": applied_updates,
             "rejectedCandidates": rejected_candidates,
             "ambiguousFields": ambiguous_fields,
             "nextQuestion": next_question,
+            "assistantReply": assistant_reply,
         }
+        if client_message_id:
+            self._recent_message_responses[(session_id, client_message_id)] = response_payload
+        return response_payload
+
+    @staticmethod
+    def _try_combine_partial_date(previous_candidate: str, new_message: str) -> str | None:
+        """Combine a partial date (e.g. '25 of this month' or '25 December') with a follow-up ('December 2026' or 'year is 2026')."""
+        combined = f"{previous_candidate} {new_message}".lower()
+        months = {
+            "january": 1, "jan": 1,
+            "february": 2, "feb": 2,
+            "march": 3, "mar": 3,
+            "april": 4, "apr": 4,
+            "may": 5,
+            "june": 6, "jun": 6,
+            "july": 7, "jul": 7,
+            "august": 8, "aug": 8,
+            "september": 9, "sep": 9, "sept": 9,
+            "october": 10, "oct": 10,
+            "november": 11, "nov": 11,
+            "december": 12, "dec": 12,
+        }
+        year_match = re.search(r"\b(19\d{2}|20\d{2})\b", new_message) or re.search(
+            r"\b(19\d{2}|20\d{2})\b", previous_candidate
+        )
+        month_num = None
+        for name, num in months.items():
+            if re.search(rf"\b{name}\b", combined):
+                month_num = num
+                break
+        day_match = re.search(r"\b([1-9]|[12]\d|3[01])(?:st|nd|rd|th)?\b", previous_candidate)
+        if not (year_match and month_num and day_match):
+            return None
+        try:
+            return date(int(year_match.group(1)), month_num, int(day_match.group(1))).isoformat()
+        except ValueError:
+            return None
+
+    @staticmethod
+    def _friendly_validation_hint(field: Any, reason: str) -> str:
+        f_type = getattr(field.fieldType, "value", field.fieldType) if field else "TEXT"
+        label = field.label if field else "that field"
+        low = (reason or "").lower()
+        if f_type == "EMAIL" or "email" in low:
+            return "That email address looks incomplete. Could you check it and send the full address?"
+        if f_type == "PHONE" or "phone" in low:
+            return "That phone number doesn't look complete. Could you share a valid phone number?"
+        if f_type == "DATE" or "date" in low:
+            return f"Could you clarify the full date (day, month, and year) for {label}?"
+        if f_type == "NUMBER" or "number" in low:
+            return f"{label} needs to be a numeric value — could you share the number?"
+        return f"Could you double-check {label}? {reason}"
+
+    @staticmethod
+    def _build_assistant_reply(
+        *,
+        applied_updates: list[dict[str, Any]],
+        ambiguous_fields: list[dict[str, Any]],
+        rejected_candidates: list[dict[str, Any]],
+        next_question: dict[str, Any] | None,
+        session_status: str,
+        fields_by_key: dict[str, Any],
+        message_summary: str,
+    ) -> str:
+        parts: list[str] = []
+
+        if applied_updates:
+            items: list[str] = []
+            for upd in applied_updates:
+                f = fields_by_key.get(upd["fieldKey"])
+                label = f.label if f else upd["fieldKey"].replace("_", " ").title()
+                items.append(f"{label} as {upd['value']}")
+            if len(items) == 1:
+                parts.append(f"Thanks — I've noted {items[0]}.")
+            elif len(items) == 2:
+                parts.append(f"Thanks — I've noted {items[0]} and {items[1]}.")
+            else:
+                parts.append(
+                    f"Thanks — I've noted {', '.join(items[:-1])}, and {items[-1]}."
+                )
+
+        if ambiguous_fields:
+            parts.append(
+                CompletionSessionService._friendly_validation_hint(
+                    fields_by_key.get(ambiguous_fields[0]["fieldKey"]),
+                    ambiguous_fields[0]["reason"],
+                )
+            )
+        elif rejected_candidates:
+            parts.append(
+                CompletionSessionService._friendly_validation_hint(
+                    fields_by_key.get(rejected_candidates[0]["fieldKey"]),
+                    rejected_candidates[0]["reason"],
+                )
+            )
+        elif not applied_updates and message_summary and not next_question:
+            parts.append(message_summary)
+
+        if next_question and next_question.get("questionPrompt"):
+            prompt = next_question["questionPrompt"].strip()
+            parts.append(prompt)
+        elif session_status == "READY" and not ambiguous_fields and not rejected_candidates:
+            parts.append(
+                "All required information for the form has now been collected and validated. "
+                "You can review the information below before generating the draft document."
+            )
+
+        return "\n\n".join(p for p in parts if p)
 
 
 completion_session_service = CompletionSessionService()

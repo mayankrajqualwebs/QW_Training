@@ -46,6 +46,7 @@ class GeminiFieldExtractionOutput(BaseModel):
     corrections: list[CorrectionFieldCandidate] = Field(default_factory=list)
     unaddressed_field_keys: list[str] = Field(default_factory=list)
     message_summary: str = ""
+    natural_reply: str = ""
 
 
 # ---------------------------------------------------------------------------
@@ -63,6 +64,7 @@ class CompletionContextTurn(BaseModel):
 
 class CompletionMessageRequest(BaseModel):
     message: str = Field(..., min_length=1, max_length=4000)
+    clientMessageId: Optional[str] = Field(default=None, max_length=128)
     conversationContext: list[CompletionContextTurn] = Field(
         default_factory=list,
         max_length=10,
@@ -113,3 +115,4 @@ class CompletionMessageResponse(BaseModel):
     rejectedCandidates: list[CompletionRejectedCandidate] = Field(default_factory=list)
     ambiguousFields: list[AmbiguousFieldResponse] = Field(default_factory=list)
     nextQuestion: Optional[NextFieldQuestion] = None
+    assistantReply: Optional[str] = None
