@@ -13,7 +13,7 @@ export function AdminLayout({
 }) {
     const sidebar = (
         <Sidebar
-            title="Your Product"
+            title="DocuManage"
             subtitle="ADMIN CONSOLE"
             navigation={adminNavigation}
             activePage={page}

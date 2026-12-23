@@ -198,7 +198,7 @@ export function WorkspaceProvider({ children }) {
                         : orgs[0]?.id ?? ""
                 );
 
-                setNotice("Workspace refreshed.");
+                setNotice("Workspace Refreshed....");
             } catch (e) {
                 setError(errorMessage(e));
             } finally {

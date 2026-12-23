@@ -228,6 +228,13 @@ class FileService:
             user_id,
         )
 
+        gen_docs = getattr(file, "generatedDocuments", None)
+        if gen_docs:
+            if not any(gd.createdById == user_id for gd in gen_docs):
+                raise ForbiddenError(
+                    "You do not have access to this generated document"
+                )
+
         return file
 
     async def _get_file_membership(
@@ -840,11 +847,22 @@ class FileService:
                 "File deletion is already in progress"
             )
 
-        try:
-            versions = await self.file_repo.list_file_versions(
-                file.id
-            )
+        versions = await self.file_repo.list_file_versions(
+            file.id
+        )
+        version_ids = [version.id for version in versions]
+        if version_ids:
+            from app.db.prisma import prisma
 
+            template_ref_count = await prisma.documenttemplateversion.count(
+                where={"sourceFileVersionId": {"in": version_ids}}
+            )
+            if template_ref_count > 0:
+                raise ConflictError(
+                    "Cannot delete this file because it is used as a source document for a Smart Document template. Archive the template instead."
+                )
+
+        try:
             object_keys = {
                 file.objectKey,
                 *[

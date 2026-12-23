@@ -8,6 +8,7 @@ import { EmptyMessage } from "../components/EmptyMessage";
 import { FileUpload } from "../features/files/components/FileUpload";
 import { PDFEditModal } from "../features/files/components/PDFEditModal";
 import { AIAssistantPanel } from "../components/AIAssistantModal";
+import { DocumentPreviewer } from "../components/DocumentPreviewer";
 
 
 export function FilesPage() {
@@ -238,27 +239,52 @@ export function FilesPage() {
                 </div>
 
                 <div className="document-preview-split">
+                    <div className="document-preview-ai-pane">
+                        <AIAssistantPanel
+                            projectId={projectId}
+                            documentId={preview.file.id}
+                            documentName={preview.file.name}
+                            onDocumentUpdated={async () => {
+                                await loadFiles(true);
+                                await handlePreview(preview.file);
+                            }}
+                        />
+                    </div>
+
                     <div className="document-preview-body">
                         {preview.loading ? (
-                            <p>Preparing document preview...</p>
+                            <div className="document-preview-status">
+                                <p>Preparing document preview...</p>
+                            </div>
                         ) : preview.error ? (
-                            <div className="alert alert-error">
-                                {preview.error}
+                            <div className="document-preview-status">
+                                <div className="alert alert-error">
+                                    {preview.error}
+                                </div>
                             </div>
                         ) : preview.url ? (
-                            preview.file.contentType === "application/pdf" ? (
-                                <iframe
+                            preview.file.contentType === "application/pdf" ||
+                            preview.file.contentType ===
+                                "application/vnd.openxmlformats-officedocument.wordprocessingml.document" ||
+                            preview.file.name?.toLowerCase().endsWith(".pdf") ||
+                            preview.file.name?.toLowerCase().endsWith(".docx") ? (
+                                <DocumentPreviewer
                                     key={preview.url}
-                                    src={preview.url}
-                                    title={preview.file.name}
-                                    className="document-preview-frame"
+                                    url={preview.url}
+                                    fileName={preview.file.name}
+                                    contentType={preview.file.contentType}
+                                    onDownload={() => downloadFile(preview.file)}
+                                    height="100%"
+                                    className="w-full h-full"
                                 />
                             ) : preview.file.contentType?.startsWith("image/") ? (
-                                <img
-                                    src={preview.url}
-                                    alt={preview.file.name}
-                                    className="document-preview-image"
-                                />
+                                <div className="document-preview-status">
+                                    <img
+                                        src={preview.url}
+                                        alt={preview.file.name}
+                                        className="document-preview-image"
+                                    />
+                                </div>
                             ) : (
                                 <div className="document-preview-unsupported">
                                     <FileText size={36} />
@@ -277,18 +303,6 @@ export function FilesPage() {
                                 </div>
                             )
                         ) : null}
-                    </div>
-
-                    <div className="document-preview-ai-pane">
-                        <AIAssistantPanel
-                            projectId={projectId}
-                            documentId={preview.file.id}
-                            documentName={preview.file.name}
-                            onDocumentUpdated={async () => {
-                                await loadFiles(true);
-                                await handlePreview(preview.file);
-                            }}
-                        />
                     </div>
                 </div>
 
@@ -315,15 +329,6 @@ export function FilesPage() {
                         onUploadComplete={() => loadFiles(true)}
                     />
                 )}
-
-                <button
-                    className="secondary-button compact"
-                    onClick={loadFiles}
-                    disabled={!projectId || loading}
-                >
-                    <RefreshCw size={14} />
-                    Refresh
-                </button>
             </div>
 
             <div className="filter-bar">

@@ -3,6 +3,7 @@ import { AuthProvider } from "./context/AuthProvider";
 import { useAuth } from "./hooks/useAuth";
 import { AuthScreen } from "./features/authentication";
 import { AppRoutes } from "./routes/AppRoutes";
+import { ErrorBoundary } from "./components/ErrorBoundary";
 import "./styles/App.css";
 
 function AppContent() {
@@ -21,7 +22,11 @@ function AppContent() {
         return <AuthScreen />;
     }
 
-    return <AppRoutes />;
+    return (
+        <ErrorBoundary>
+            <AppRoutes />
+        </ErrorBoundary>
+    );
 }
 
 export function App() {

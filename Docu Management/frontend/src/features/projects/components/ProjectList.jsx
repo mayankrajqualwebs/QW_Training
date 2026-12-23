@@ -1,4 +1,5 @@
 import { Copy } from "lucide-react";
+import { EmptyMessage } from "../../../components/EmptyMessage";
 import { useWorkspace } from "../../../hooks/useWorkspace";
 import { useClipboard } from "../../../hooks/useClipboard";
 import { useNavigate } from "react-router-dom";

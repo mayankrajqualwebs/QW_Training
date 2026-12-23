@@ -2,6 +2,7 @@ import { ShieldCheck, Users, Terminal, RefreshCw, LogOut, Copy } from "lucide-re
 import { useAuth } from "../../../hooks/useAuth";
 import { useWorkspace } from "../../../hooks/useWorkspace";
 import { useClipboard } from "../../../hooks/useClipboard";
+import { OrganizationMembersSection } from "./OrganizationMembersSection";
 
 export function SettingsContent() {
     const { user, logout } = useAuth();
@@ -97,6 +98,8 @@ export function SettingsContent() {
                     </button>
                 </div>
             </section>
+
+            <OrganizationMembersSection />
         </div>
     );
 }

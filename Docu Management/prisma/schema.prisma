@@ -46,6 +46,58 @@ enum ChatRole {
   assistant
 }
 
+enum TemplateFormat {
+  DOCX
+  FILLABLE_PDF
+}
+
+enum TemplateStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum TemplateVersionStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum TemplateFieldType {
+  TEXT
+  NUMBER
+  DATE
+  BOOLEAN
+  SELECT
+  EMAIL
+  PHONE
+}
+
+enum CompletionSessionStatus {
+  IN_PROGRESS
+  READY
+  COMPLETED
+  CANCELLED
+}
+
+enum CompletionValueStatus {
+  MISSING
+  VALID
+  INVALID
+}
+
+enum CompletionValueSource {
+  USER
+  DEFAULT
+  AI_EXTRACTED
+  AI_INFERRED
+}
+
+enum GeneratedDocumentStatus {
+  DRAFT
+  FINALIZED
+}
+
 // -----------------------------------------------------------------------------
 // Core User Model
 // -----------------------------------------------------------------------------
@@ -66,6 +118,12 @@ model User {
   uploadedFileVersions FileVersion[]
   editPlans            DocumentEditPlan[]
   conversations        Conversation[]
+  createdTemplates          DocumentTemplate[]        @relation("TemplateCreator")
+  archivedTemplates         DocumentTemplate[]        @relation("TemplateArchiver")
+  createdTemplateVersions   DocumentTemplateVersion[] @relation("TemplateVersionCreator")
+  publishedTemplateVersions DocumentTemplateVersion[] @relation("TemplateVersionPublisher")
+  completionSessions        DocumentCompletionSession[]
+  generatedDocuments        GeneratedDocument[]
 }
 
 // -----------------------------------------------------------------------------
@@ -85,6 +143,9 @@ model Organization {
   projects      Project[]
   editPlans     DocumentEditPlan[]
   conversations Conversation[]
+  documentTemplates DocumentTemplate[]
+  completionSessions DocumentCompletionSession[]
+  generatedDocuments GeneratedDocument[]
 }
 
 // -----------------------------------------------------------------------------
@@ -123,6 +184,9 @@ model Project {
   files         ProjectFile[]
   editPlans     DocumentEditPlan[]
   conversations Conversation[]
+  documentTemplates DocumentTemplate[]
+  completionSessions DocumentCompletionSession[]
+  generatedDocuments GeneratedDocument[]
 
   @@unique([organizationId, slug])
   @@index([organizationId])
@@ -216,6 +280,7 @@ model ProjectFile {
   editPlans         DocumentEditPlan[]
   activeConversations Conversation[]   @relation("ConversationActiveDocument")
   chatMessages      ChatMessage[]
+  generatedDocuments GeneratedDocument[]
 
   // Relationships
   project    Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
@@ -240,6 +305,9 @@ model FileVersion {
   file   ProjectFile @relation(fields: [fileId], references: [id], onDelete: Cascade)
 
   uploadedBy User @relation(fields: [uploadedById], references: [id], onDelete: Restrict)
+
+  templateVersions DocumentTemplateVersion[]
+  generatedDocuments GeneratedDocument[]
 
   @@unique([fileId, versionNumber])
   @@index([fileId, createdAt])
@@ -327,4 +395,176 @@ model ChatMessage {
   @@index([conversationId, createdAt])
   @@index([documentId])
   @@index([editPlanId])
+}
+
+// -----------------------------------------------------------------------------
+// DocumentTemplate (Admin-configured reusable template for Document Completion Engine)
+// -----------------------------------------------------------------------------
+model DocumentTemplate {
+  id                 String         @id @default(cuid())
+  name               String
+  description        String?
+  format             TemplateFormat
+  status             TemplateStatus @default(DRAFT)
+  organizationId     String
+  projectId          String
+  createdById        String
+  publishedVersionId String?        @unique
+  archivedAt         DateTime?
+  archivedById       String?
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+
+  // Relationships
+  organization     Organization              @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  project          Project                   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  createdBy        User                      @relation("TemplateCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  archivedBy       User?                     @relation("TemplateArchiver", fields: [archivedById], references: [id], onDelete: Restrict)
+  publishedVersion DocumentTemplateVersion?  @relation("TemplatePublishedVersion", fields: [publishedVersionId], references: [id], onDelete: SetNull)
+  versions         DocumentTemplateVersion[] @relation("TemplateVersions")
+  completionSessions DocumentCompletionSession[]
+
+  @@unique([projectId, name])
+  @@index([organizationId, projectId, status])
+  @@index([projectId, status])
+  @@index([createdById])
+}
+
+// -----------------------------------------------------------------------------
+// DocumentTemplateVersion (Immutable snapshot once published; bound to exact FileVersion)
+// -----------------------------------------------------------------------------
+model DocumentTemplateVersion {
+  id                  String                @id @default(cuid())
+  templateId          String
+  versionNumber       Int
+  sourceFileVersionId String
+  status              TemplateVersionStatus @default(DRAFT)
+  createdById         String
+  publishedById       String?
+  publishedAt         DateTime?
+  createdAt           DateTime              @default(now())
+  updatedAt           DateTime              @updatedAt
+
+  // Relationships
+  template             DocumentTemplate  @relation("TemplateVersions", fields: [templateId], references: [id], onDelete: Cascade)
+  publishedForTemplate DocumentTemplate? @relation("TemplatePublishedVersion")
+  sourceFileVersion    FileVersion       @relation(fields: [sourceFileVersionId], references: [id], onDelete: Restrict)
+  createdBy            User              @relation("TemplateVersionCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  publishedBy          User?             @relation("TemplateVersionPublisher", fields: [publishedById], references: [id], onDelete: Restrict)
+  fields               TemplateField[]
+  completionSessions   DocumentCompletionSession[]
+  generatedDocuments   GeneratedDocument[]
+
+  @@unique([templateId, versionNumber])
+  @@index([templateId, status])
+  @@index([sourceFileVersionId])
+}
+
+// -----------------------------------------------------------------------------
+// TemplateField (Structured field definition, question prompt, validation, and mapping)
+// -----------------------------------------------------------------------------
+model TemplateField {
+  id                String            @id @default(cuid())
+  templateVersionId String
+  key               String
+  label             String
+  fieldType         TemplateFieldType
+  required          Boolean           @default(true)
+  orderIndex        Int               @default(0)
+  questionPrompt    String
+  defaultValue      String?
+  validationRules   Json?
+  documentMapping   Json
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  // Relationships
+  templateVersion DocumentTemplateVersion @relation(fields: [templateVersionId], references: [id], onDelete: Cascade)
+  completionValues DocumentCompletionValue[]
+
+  @@unique([templateVersionId, key])
+  @@index([templateVersionId, orderIndex])
+}
+
+// -----------------------------------------------------------------------------
+// DocumentCompletionSession (Pinned to an immutable published template version)
+// -----------------------------------------------------------------------------
+model DocumentCompletionSession {
+  id                String                  @id @default(cuid())
+  organizationId    String
+  projectId         String
+  templateId        String
+  templateVersionId String
+  userId            String
+  status            CompletionSessionStatus @default(IN_PROGRESS)
+  createdAt         DateTime                @default(now())
+  updatedAt         DateTime                @updatedAt
+
+  // Relationships
+  organization    Organization            @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  project         Project                 @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  template        DocumentTemplate        @relation(fields: [templateId], references: [id], onDelete: Restrict)
+  templateVersion DocumentTemplateVersion @relation(fields: [templateVersionId], references: [id], onDelete: Restrict)
+  user            User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  values          DocumentCompletionValue[]
+  generatedDocument GeneratedDocument?
+
+  @@index([projectId, userId, status])
+  @@index([templateId])
+  @@index([templateVersionId])
+}
+
+// -----------------------------------------------------------------------------
+// DocumentCompletionValue (Per-field answer state, validation error, and provenance)
+// -----------------------------------------------------------------------------
+model DocumentCompletionValue {
+  id              String                @id @default(cuid())
+  sessionId       String
+  templateFieldId String
+  value           Json?
+  status          CompletionValueStatus @default(MISSING)
+  validationError String?
+  source          CompletionValueSource @default(USER)
+  version         Int                   @default(1)
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
+
+  // Relationships
+  session       DocumentCompletionSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  templateField TemplateField             @relation(fields: [templateFieldId], references: [id], onDelete: Restrict)
+
+  @@unique([sessionId, templateFieldId])
+  @@index([sessionId, status])
+}
+
+// -----------------------------------------------------------------------------
+// GeneratedDocument (Draft/finalized output linked to session, version, and S3 FileVersion)
+// -----------------------------------------------------------------------------
+model GeneratedDocument {
+  id                String                  @id @default(cuid())
+  sessionId         String                  @unique
+  organizationId    String
+  projectId         String
+  templateVersionId String
+  fileId            String
+  fileVersionId     String
+  status            GeneratedDocumentStatus @default(DRAFT)
+  renderedValueVersions Json?
+  createdById       String
+  createdAt         DateTime                @default(now())
+  updatedAt         DateTime                @updatedAt
+
+  // Relationships
+  session         DocumentCompletionSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  organization    Organization              @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  project         Project                   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  templateVersion DocumentTemplateVersion   @relation(fields: [templateVersionId], references: [id], onDelete: Restrict)
+  file            ProjectFile               @relation(fields: [fileId], references: [id], onDelete: Restrict)
+  fileVersion     FileVersion               @relation(fields: [fileVersionId], references: [id], onDelete: Restrict)
+  createdBy       User                      @relation(fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([projectId, createdById])
+  @@index([templateVersionId])
+  @@index([fileId])
+  @@index([fileVersionId])
 }

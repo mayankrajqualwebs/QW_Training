@@ -1,5 +1,5 @@
 import { useLocation, useNavigate } from "react-router-dom";
-import { Users, FolderKanban } from "lucide-react";
+import { Users, FolderKanban, Plus } from "lucide-react";
 
 import { MainLayout } from "./MainLayout";
 import { Sidebar } from "./Sidebar";
@@ -32,6 +32,7 @@ export function UserLayout({ children }) {
         "/workspace/overview": "Overview",
         "/workspace/projects": "Projects",
         "/workspace/documents": "Documents",
+        "/workspace/smart-documents": "Smart Documents",
         "/workspace/ai-assistant": "AI Assistant",
         "/workspace/api-access": "API Access",
         "/workspace/analytics": "Analytics",
@@ -42,6 +43,7 @@ export function UserLayout({ children }) {
         Overview: "/workspace/overview",
         Projects: "/workspace/projects",
         Documents: "/workspace/documents",
+        "Smart Documents": "/workspace/smart-documents",
         "AI Assistant": "/workspace/ai-assistant",
         "API Access": "/workspace/api-access",
         Analytics: "/workspace/analytics",
@@ -62,7 +64,7 @@ export function UserLayout({ children }) {
 
     const sidebar = (
         <Sidebar
-            title="Your Product"
+            title="DocuManage"
             subtitle="USER WORKSPACE"
             navigation={navigation}
             activePage={page}
@@ -102,6 +104,8 @@ export function UserLayout({ children }) {
             page={page}
             onRefresh={refreshWorkspace}
             refreshing={loading}
+            refreshMessage={notice}
+            refreshError={error}
         />
     );
 
@@ -116,14 +120,16 @@ export function UserLayout({ children }) {
 
                 <Alert
                     type="success"
-                    message={notice}
+                    message={
+                        notice?.toLowerCase().startsWith("workspace refreshed")
+                            ? ""
+                            : notice
+                    }
                     onDismiss={() => setNotice("")}
                 />
 
                 <section className="welcome-section">
                     <div>
-                        <p className="eyebrow">USER WORKSPACE</p>
-
                         <h1>
                             {page === "Overview"
                                 ? "Workspace Overview"
