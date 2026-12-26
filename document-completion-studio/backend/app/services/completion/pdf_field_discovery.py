@@ -168,6 +168,7 @@ def discover_pdf_acroform_fields(content: bytes) -> dict[str, Any]:
                     seen_names.add(name)
                     detected_fields.append(name)
 
+                rect = getattr(widget, "rect", None)
                 location: dict[str, Any] = {
                     "mappingType": "acroform",
                     "pdfFieldName": name,
@@ -177,6 +178,17 @@ def discover_pdf_acroform_fields(content: bytes) -> dict[str, Any]:
                     "widgetType": widget_type_name,
                     "readOnly": is_read_only,
                 }
+                if rect is not None:
+                    location["x0"] = round(float(rect.x0), 2)
+                    location["y0"] = round(float(rect.y0), 2)
+                    location["x1"] = round(float(rect.x1), 2)
+                    location["y1"] = round(float(rect.y1), 2)
+                    location["bbox"] = [
+                        location["x0"],
+                        location["y0"],
+                        location["x1"],
+                        location["y1"],
+                    ]
                 if widget_type_name in ("COMBOBOX", "LISTBOX"):
                     choices = list(getattr(widget, "choice_values", None) or [])
                     if choices:

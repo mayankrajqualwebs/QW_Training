@@ -3,7 +3,7 @@
 // Client: prisma-client-py
 
 generator client {
-  provider             = "prisma-client-py"
+  provider             = "python -m prisma"
   recursive_type_depth = 5
 }
 
@@ -25,6 +25,18 @@ enum MembershipRole {
 enum PlatformRole {
   USER
   ADMIN
+  VIEWER
+}
+
+enum ShareResourceType {
+  TEMPLATE
+  COMPLETION_SESSION
+}
+
+enum ChangeProposalStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
 }
 
 enum FileStatus {
@@ -181,7 +193,7 @@ model ProjectFile {
   contentType    String
   size           BigInt
   status         FileStatus @default(PENDING)
-  projectId      String
+  projectId      String?
   uploadedById   String
   currentVersion Int        @default(1)
   createdAt      DateTime   @default(now())
@@ -189,7 +201,7 @@ model ProjectFile {
 
   versions           FileVersion[]
   generatedDocuments GeneratedDocument[]
-  project            Project             @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  project            Project?            @relation(fields: [projectId], references: [id], onDelete: Cascade)
   uploadedBy         User                @relation("FileUploader", fields: [uploadedById], references: [id], onDelete: Restrict)
 
   @@index([projectId, createdAt])
@@ -225,8 +237,8 @@ model DocumentTemplate {
   description        String?
   format             TemplateFormat
   status             TemplateStatus @default(DRAFT)
-  organizationId     String
-  projectId          String
+  organizationId     String?
+  projectId          String?
   createdById        String
   publishedVersionId String?        @unique
   archivedAt         DateTime?
@@ -234,8 +246,8 @@ model DocumentTemplate {
   createdAt          DateTime       @default(now())
   updatedAt          DateTime       @updatedAt
 
-  organization       Organization                @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  project            Project                     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  organization       Organization?               @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  project            Project?                    @relation(fields: [projectId], references: [id], onDelete: Cascade)
   createdBy          User                        @relation("TemplateCreator", fields: [createdById], references: [id], onDelete: Restrict)
   archivedBy         User?                       @relation("TemplateArchiver", fields: [archivedById], references: [id], onDelete: Restrict)
   publishedVersion   DocumentTemplateVersion?    @relation("TemplatePublishedVersion", fields: [publishedVersionId], references: [id], onDelete: SetNull)
@@ -245,6 +257,7 @@ model DocumentTemplate {
   @@unique([projectId, name])
   @@index([organizationId, projectId, status])
   @@index([projectId, status])
+  @@index([createdById, status])
   @@index([createdById])
 }
 
@@ -298,8 +311,8 @@ model TemplateField {
 
 model DocumentCompletionSession {
   id                String                  @id @default(cuid())
-  organizationId    String
-  projectId         String
+  organizationId    String?
+  projectId         String?
   templateId        String
   templateVersionId String
   userId            String
@@ -307,8 +320,8 @@ model DocumentCompletionSession {
   createdAt         DateTime                @default(now())
   updatedAt         DateTime                @updatedAt
 
-  organization      Organization              @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  project           Project                   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  organization      Organization?             @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  project           Project?                  @relation(fields: [projectId], references: [id], onDelete: Cascade)
   template          DocumentTemplate          @relation(fields: [templateId], references: [id], onDelete: Restrict)
   templateVersion   DocumentTemplateVersion   @relation(fields: [templateVersionId], references: [id], onDelete: Restrict)
   user              User                      @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -316,6 +329,7 @@ model DocumentCompletionSession {
   generatedDocument GeneratedDocument?
 
   @@index([projectId, userId, status])
+  @@index([userId, status])
   @@index([templateId])
   @@index([templateVersionId])
 }
@@ -342,8 +356,8 @@ model DocumentCompletionValue {
 model GeneratedDocument {
   id                    String                  @id @default(cuid())
   sessionId             String                  @unique
-  organizationId        String
-  projectId             String
+  organizationId        String?
+  projectId             String?
   templateVersionId     String
   fileId                String
   fileVersionId         String
@@ -354,8 +368,8 @@ model GeneratedDocument {
   updatedAt             DateTime                @updatedAt
 
   session         DocumentCompletionSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
-  organization    Organization              @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  project         Project                   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  organization    Organization?             @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  project         Project?                  @relation(fields: [projectId], references: [id], onDelete: Cascade)
   templateVersion DocumentTemplateVersion   @relation(fields: [templateVersionId], references: [id], onDelete: Restrict)
   file            ProjectFile               @relation(fields: [fileId], references: [id], onDelete: Restrict)
   fileVersion     FileVersion               @relation(fields: [fileVersionId], references: [id], onDelete: Restrict)
@@ -365,4 +379,34 @@ model GeneratedDocument {
   @@index([templateVersionId])
   @@index([fileId])
   @@index([fileVersionId])
+}
+
+model ResourceShare {
+  id               String            @id @default(cuid())
+  resourceType     ShareResourceType
+  resourceId       String
+  sharedWithUserId String
+  grantedById      String
+  createdAt        DateTime          @default(now())
+
+  @@unique([resourceType, resourceId, sharedWithUserId])
+  @@index([sharedWithUserId, resourceType])
+}
+
+model ChangeProposal {
+  id                   String               @id @default(cuid())
+  sessionId            String
+  fieldId              String
+  beforeValue          Json?
+  proposedValue        Json?
+  expectedValueVersion Int                  @default(1)
+  status               ChangeProposalStatus @default(PENDING)
+  createdById          String
+  decidedById          String?
+  decidedAt            DateTime?
+  createdAt            DateTime             @default(now())
+  updatedAt            DateTime             @updatedAt
+
+  @@index([sessionId, status])
+  @@index([fieldId])
 }

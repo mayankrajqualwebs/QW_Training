@@ -1,6 +1,79 @@
 import { get, patch, post, put, remove } from "./request";
 
 export const smartDocumentService = {
+    listStudioTemplates() {
+        return get("/templates");
+    },
+
+    listStudioSessions() {
+        return get("/completion-sessions");
+    },
+
+    duplicateStudioTemplate(templateId) {
+        return post(`/templates/${templateId}/duplicate`, {});
+    },
+
+    archiveStudioTemplate(templateId) {
+        return post(`/templates/${templateId}/archive`, {});
+    },
+
+    getStudioTemplate(templateId) {
+        return get(`/templates/${templateId}`);
+    },
+
+    listStudioTemplateVersions(templateId) {
+        return get(`/templates/${templateId}/versions`);
+    },
+
+    createStudioField(templateId, versionId, payload) {
+        return post(`/templates/${templateId}/versions/${versionId}/fields`, payload);
+    },
+
+    updateStudioField(templateId, versionId, fieldId, payload) {
+        return patch(`/templates/${templateId}/versions/${versionId}/fields/${fieldId}`, payload);
+    },
+
+    deleteStudioField(templateId, versionId, fieldId) {
+        return remove(`/templates/${templateId}/versions/${versionId}/fields/${fieldId}`);
+    },
+
+    publishStudioVersion(templateId, versionId) {
+        return post(`/templates/${templateId}/versions/${versionId}/publish`, {});
+    },
+
+    getStudioVersionSourceUrl(templateId, versionId) {
+        return get(`/templates/${templateId}/versions/${versionId}/source-url`);
+    },
+
+    uploadStudioTemplateSource(format, name, description, file) {
+        const formData = new FormData();
+        formData.append("format", format);
+        formData.append("name", name);
+        formData.append("description", description || "");
+        formData.append("file", file);
+        return post("/templates/upload-source", formData);
+    },
+
+    getStudioSession(sessionId) {
+        return get(`/completion-sessions/${sessionId}`);
+    },
+
+    listStudioSessionChanges(sessionId) {
+        return get(`/completion-sessions/${sessionId}/changes`);
+    },
+
+    acceptStudioChange(sessionId, changeId) {
+        return post(`/completion-sessions/${sessionId}/changes/${changeId}/accept`, {});
+    },
+
+    rejectStudioChange(sessionId, changeId) {
+        return post(`/completion-sessions/${sessionId}/changes/${changeId}/reject`, {});
+    },
+
+    bulkAcceptStudioChanges(sessionId) {
+        return post(`/completion-sessions/${sessionId}/changes/bulk-accept`, {});
+    },
+
     listTemplates(projectId, status = null) {
         const config =
             status && status !== "ALL" ? { params: { status } } : {};

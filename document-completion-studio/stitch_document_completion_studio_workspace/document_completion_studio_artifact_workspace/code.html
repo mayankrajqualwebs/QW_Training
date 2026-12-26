@@ -1,0 +1,1156 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Document Completion Studio — Artifact Workspace</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'success': '#2E6B45',
+        'on-success': '#FFFFFF',
+        'success-container': '#E6F2EA',
+        'on-success-container': '#1B432A',
+        'warning': '#9A5328',
+        'on-warning': '#FFFFFF',
+        'warning-container': '#FAF0E6',
+        'on-warning-container': '#6C3718',
+        'highlight-diff': '#F3EFE4',
+        'on-highlight-diff': '#242522',
+        'highlight-insert': '#E9F0EA',
+        'on-highlight-insert': '#1E3525',
+        'light-primary': '#526B58',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#3A5341',
+        'light-on-primary-container': '#E6F0E8',
+        'light-secondary': '#576158',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#D8E3D7',
+        'light-on-secondary-container': '#29332B',
+        'light-tertiary': '#9A5328',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#FAF0E6',
+        'light-on-tertiary-container': '#6C3718',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#F6F5F1',
+        'light-on-background': '#242522',
+        'light-surface': '#F6F5F1',
+        'light-surface-dim': '#DCDAD1',
+        'light-surface-bright': '#FFFDFC',
+        'light-surface-container-lowest': '#FFFDFC',
+        'light-surface-container-low': '#FBFAF7',
+        'light-surface-container': '#EFECE4',
+        'light-surface-container-high': '#E8E5DC',
+        'light-surface-container-highest': '#E5E2DA',
+        'light-on-surface': '#242522',
+        'light-surface-variant': '#E5E2DA',
+        'light-on-surface-variant': '#5D5C56',
+        'light-outline': '#73726B',
+        'light-outline-variant': '#E5E2DA',
+        'light-inverse-surface': '#242522',
+        'light-inverse-on-surface': '#F6F5F1',
+        'light-inverse-primary': '#B2CDB6',
+        'light-shadow': '#000000',
+        'light-scrim': '#000000',
+        'dark-primary': '#B2CDB6',
+        'dark-on-primary': '#1E3525',
+        'dark-primary-container': '#526B58',
+        'dark-on-primary-container': '#CEEAD3',
+        'dark-secondary': '#BFC9BE',
+        'dark-on-secondary': '#29332B',
+        'dark-secondary-container': '#424B43',
+        'dark-on-secondary-container': '#B1BBB0',
+        'dark-tertiary': '#EABBC0',
+        'dark-on-tertiary': '#46282C',
+        'dark-tertiary-container': '#815B60',
+        'dark-on-tertiary-container': '#FFDADE',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#13140F',
+        'dark-on-background': '#E5E2DA',
+        'dark-surface': '#13140F',
+        'dark-surface-dim': '#13140F',
+        'dark-surface-bright': '#3A3934',
+        'dark-surface-container-lowest': '#0E0E0A',
+        'dark-surface-container-low': '#1C1C17',
+        'dark-surface-container': '#20201B',
+        'dark-surface-container-high': '#2A2A25',
+        'dark-surface-container-highest': '#35352F',
+        'dark-on-surface': '#E5E2DA',
+        'dark-surface-variant': '#424843',
+        'dark-on-surface-variant': '#C2C8C1',
+        'dark-outline': '#8C928C',
+        'dark-outline-variant': '#424843',
+        'dark-inverse-surface': '#E5E2DA',
+        'dark-inverse-on-surface': '#31312B',
+        'dark-inverse-primary': '#4B6451',
+        'dark-shadow': '#000000',
+        'dark-scrim': '#000000',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '6px',
+        'md': '8px',
+        'lg': '12px',
+        'xl': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '48px',
+      },
+      fontFamily: {
+        'display': ['"Newsreader"', 'sans-serif'],
+        'headline': ['"Newsreader"', 'sans-serif'],
+        'body': ['"IBM Plex Sans"', 'sans-serif'],
+        'title': ['"IBM Plex Sans"', 'sans-serif'],
+        'label': ['"IBM Plex Sans"', 'sans-serif'],
+        'mono': ['"IBM Plex Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '500' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '500' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.25px', fontWeight: '500' }],
+        'headline-md': ['18px', { lineHeight: '24px', letterSpacing: '-0.15px', fontWeight: '500' }],
+        'doc-body': ['15px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'title-md': ['14px', { lineHeight: '20px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['13.5px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '17px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.15px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+  <style>
+    [hidden] { display: none !important; }
+    .paper-sheet {
+      box-shadow: 0 1px 2px rgba(36, 37, 34, 0.04), 0 6px 20px rgba(36, 37, 34, 0.03);
+    }
+    .thin-scroll::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .thin-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .thin-scroll::-webkit-scrollbar-thumb {
+      background: #DCDAD1;
+      border-radius: 9999px;
+    }
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+    .icon-spin {
+      animation: spin 1s linear infinite;
+    }
+  </style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased selection:bg-highlight-insert selection:text-on-highlight-insert">
+
+  <div class="min-h-[1024px] flex flex-col bg-light-surface" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- TOP HEADER -->
+    <header class="sticky top-0 z-30 bg-light-surface-container-low border-b border-light-outline-variant px-gutter-lg py-gutter-sm flex flex-wrap items-center justify-between gap-gutter-md">
+      <!-- Left: Mobile sidebar toggle + Breadcrumb + Saved Status -->
+      <div class="flex items-center gap-gutter-md min-w-0">
+        <button type="button" id="mobile-nav-toggle" aria-label="Toggle workspace navigation" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" class="lg:hidden h-7 w-7 inline-flex items-center justify-center rounded text-light-on-surface-variant hover:bg-light-surface-container hover:text-light-on-surface transition-colors duration-state-change cursor-pointer">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" x2="20" y1="12" y2="12"></line><line x1="4" x2="20" y1="6" y2="6"></line><line x1="4" x2="20" y1="18" y2="18"></line></svg>
+        </button>
+
+        <nav aria-label="Breadcrumb" class="flex items-center gap-gutter-xs min-w-0">
+          <a href="#workspace" class="font-label text-label-md text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change whitespace-nowrap" data-design-text-token="label-md">Workspace</a>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="text-light-on-surface-variant shrink-0" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
+          <a href="#people-ops" class="hidden sm:inline font-label text-label-md text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change whitespace-nowrap" data-design-text-token="label-md">People Operations</a>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="hidden sm:inline text-light-on-surface-variant shrink-0" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
+          <span class="font-title text-title-sm text-light-on-surface truncate" data-design-text-token="title-sm">Employee Onboarding Agreement — Maya Lin</span>
+        </nav>
+
+        <!-- Discreet Saved Indicator -->
+        <span id="header-save-status" data-component-id="badge-success" data-component-type="badge" data-component-variant="success" role="status" class="hidden sm:inline-flex items-center gap-1.5 px-gutter-sm py-0.5 rounded-full bg-success-container text-on-success-container shrink-0">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg>
+          <span id="header-save-text" class="font-label text-label-sm tabular-nums" data-design-text-token="label-sm">Saved · 2m ago</span>
+        </span>
+      </div>
+
+      <!-- Right: Undo/Redo + Change History + Preview + Finalize -->
+      <div class="flex items-center gap-gutter-sm">
+        <div class="flex items-center gap-gutter-xs pr-gutter-sm border-r border-light-outline-variant">
+          <button id="btn-undo" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Undo last edit" title="Undo (Cmd+Z)" class="h-7 w-7 inline-flex items-center justify-center rounded text-light-on-surface-variant hover:bg-light-surface-container hover:text-light-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary transition-colors duration-state-change cursor-pointer">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7v6h6"></path><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"></path></svg>
+          </button>
+          <button id="btn-redo" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Redo edit" title="Redo (Cmd+Shift+Z)" disabled class="h-7 w-7 inline-flex items-center justify-center rounded text-light-on-surface-variant opacity-40 cursor-not-allowed">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 7v6h-6"></path><path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3l3 2.7"></path></svg>
+          </button>
+        </div>
+
+        <button id="btn-history-toggle" data-component-id="button-tertiary" data-component-type="button" data-component-variant="tertiary" type="button" aria-expanded="false" class="h-7 inline-flex items-center justify-center gap-gutter-xs px-gutter-sm rounded text-light-on-surface-variant hover:bg-light-surface-container hover:text-light-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary transition-colors duration-state-change cursor-pointer">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path><path d="M12 7v5l4 2"></path></svg>
+          <span class="hidden md:inline font-label text-label-lg" data-design-text-token="label-lg">History</span>
+          <span id="history-count-badge" data-component-id="badge-numeric" data-component-type="badge" data-component-variant="numeric" class="inline-flex items-center justify-center min-w-4 px-1.5 py-0.5 rounded-full bg-light-surface-container text-light-on-surface-variant tabular-nums">
+            <span class="font-mono text-mono-sm" data-design-text-token="mono-sm">4</span>
+          </span>
+        </button>
+
+        <button id="btn-preview-mode" data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="hidden sm:inline-flex h-7 items-center justify-center gap-gutter-xs px-gutter-md rounded bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container transition-colors duration-state-change cursor-pointer">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+          <span class="font-label text-label-lg" data-design-text-token="label-lg">Preview</span>
+        </button>
+
+        <button id="btn-finalize" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="h-7 inline-flex items-center justify-center gap-gutter-xs px-gutter-md rounded bg-light-primary text-light-on-primary hover:bg-light-primary-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:ring-offset-1 transition-colors duration-state-change cursor-pointer">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><path d="m9 11 3 3L22 4"></path></svg>
+          <span class="font-label text-label-lg" data-design-text-token="label-lg">Finalize</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- MAIN 3-PANE WORKSPACE -->
+    <div class="flex-1 grid grid-cols-1 lg:grid-cols-[220px_400px_1fr] items-stretch">
+
+      <!-- 1. LEFT NAVIGATION SIDEBAR (~220px) -->
+      <aside id="left-sidebar" aria-label="Primary navigation" class="hidden lg:flex flex-col justify-between min-h-[1024px] bg-light-surface-container-low border-r border-light-outline-variant p-gutter-md gap-gutter-lg" data-stitch-vh="min-h-[1024px]===min-h-screen">
+        <div class="flex flex-col gap-gutter-lg">
+          <!-- Brand Logo & Name -->
+          <div class="flex items-center gap-gutter-sm px-gutter-xs pt-gutter-xs">
+            <div class="w-6 h-6 rounded-sm bg-light-primary flex items-center justify-center shrink-0" aria-hidden="true">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"></path>
+                <polyline points="14 2 14 8 20 8"></polyline>
+                <line x1="8" x2="14" y1="13" y2="13"></line>
+                <line x1="8" x2="12" y1="17" y2="17"></line>
+              </svg>
+            </div>
+            <div class="flex flex-col min-w-0">
+              <span class="font-title text-title-sm text-light-on-surface leading-tight" data-design-text-token="title-sm">Document Studio</span>
+              <span class="font-label text-label-sm text-light-on-surface-variant" data-design-text-token="label-sm">Completion Workspace</span>
+            </div>
+          </div>
+
+          <!-- New Artifact CTA -->
+          <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="w-full inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-gutter-sm rounded bg-light-primary text-light-on-primary hover:bg-light-primary-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary transition-colors duration-state-change cursor-pointer">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"></path><path d="M12 5v14"></path></svg>
+            <span class="font-label text-label-lg" data-design-text-token="label-lg">New artifact</span>
+          </button>
+
+          <!-- Workspace Navigation -->
+          <nav aria-label="Workspace sections" class="flex flex-col gap-0.5">
+            <a href="#workspace" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded bg-light-surface-container text-light-primary font-label text-label-lg transition-colors duration-state-change" aria-current="page">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"></path><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"></path></svg>
+              <span data-design-text-token="label-lg">Workspace</span>
+            </a>
+            <a href="#templates" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-light-on-surface-variant hover:bg-light-surface-container hover:text-light-on-surface font-label text-label-lg transition-colors duration-state-change">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="7" height="7" x="3" y="3" rx="1"></rect><rect width="7" height="7" x="14" y="3" rx="1"></rect><rect width="7" height="7" x="14" y="14" rx="1"></rect><rect width="7" height="7" x="3" y="14" rx="1"></rect></svg>
+              <span data-design-text-token="label-lg">Templates</span>
+            </a>
+            <a href="#history" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-light-on-surface-variant hover:bg-light-surface-container hover:text-light-on-surface font-label text-label-lg transition-colors duration-state-change">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+              <span data-design-text-token="label-lg">History</span>
+            </a>
+            <a href="#settings" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-light-on-surface-variant hover:bg-light-surface-container hover:text-light-on-surface font-label text-label-lg transition-colors duration-state-change">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+              <span data-design-text-token="label-lg">Settings</span>
+            </a>
+          </nav>
+
+          <!-- Recent Documents -->
+          <div class="flex flex-col gap-gutter-xs pt-gutter-md border-t border-light-outline-variant">
+            <span class="px-gutter-sm font-label text-label-sm text-light-on-surface-variant" data-design-text-token="label-sm">Recent documents</span>
+            <ul class="flex flex-col gap-0.5">
+              <li>
+                <a href="#doc-1" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="text-light-primary shrink-0" aria-hidden="true"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
+                  <span class="font-body text-body-sm truncate" data-design-text-token="body-sm">Employee Onboarding Agreement — Maya Lin</span>
+                </a>
+              </li>
+              <li>
+                <a href="#doc-2" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-light-on-surface-variant hover:bg-light-surface-container hover:text-light-on-surface transition-colors duration-state-change">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="shrink-0" aria-hidden="true"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
+                  <span class="font-body text-body-sm truncate" data-design-text-token="body-sm">NDA — Meridian Labs</span>
+                </a>
+              </li>
+              <li>
+                <a href="#doc-3" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-light-on-surface-variant hover:bg-light-surface-container hover:text-light-on-surface transition-colors duration-state-change">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="shrink-0" aria-hidden="true"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
+                  <span class="font-body text-body-sm truncate" data-design-text-token="body-sm">Q1 Equity Grant Notice</span>
+                </a>
+              </li>
+              <li>
+                <a href="#doc-4" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-light-on-surface-variant hover:bg-light-surface-container hover:text-light-on-surface transition-colors duration-state-change">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="shrink-0" aria-hidden="true"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
+                  <span class="font-body text-body-sm truncate" data-design-text-token="body-sm">Remote Stipend Policy</span>
+                </a>
+              </li>
+            </ul>
+          </div>
+        </div>
+
+        <!-- User Profile at Bottom -->
+        <div class="pt-gutter-md border-t border-light-outline-variant">
+          <button type="button" class="w-full flex items-center gap-gutter-sm p-gutter-xs rounded hover:bg-light-surface-container transition-colors duration-state-change text-left cursor-pointer">
+            <div class="w-7 h-7 rounded-full bg-light-surface-container text-light-on-surface border border-light-outline-variant flex items-center justify-center shrink-0">
+              <span class="font-label text-label-sm" data-design-text-token="label-sm">EV</span>
+            </div>
+            <div class="flex flex-col min-w-0 flex-1">
+              <span class="font-label text-label-md text-light-on-surface truncate" data-design-text-token="label-md">Elena Vance</span>
+              <span class="font-body text-body-sm text-light-on-surface-variant truncate" data-design-text-token="body-sm">People Operations</span>
+            </div>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="text-light-on-surface-variant shrink-0" aria-hidden="true"><path d="m7 15 5 5 5-5"></path><path d="m7 9 5-5 5 5"></path></svg>
+          </button>
+        </div>
+      </aside>
+
+      <!-- 2. CENTRAL DOCUMENT ASSISTANT & ACTIVITY PANEL (~400px) -->
+      <section aria-label="Document editing conversation" class="flex flex-col bg-light-surface-container-low border-r border-light-outline-variant min-h-[1024px]" data-stitch-vh="min-h-[1024px]===min-h-screen">
+        <!-- Panel Header -->
+        <div class="px-gutter-lg py-gutter-md border-b border-light-outline-variant flex items-center justify-between gap-gutter-sm">
+          <div class="flex flex-col min-w-0">
+            <h1 class="font-title text-title-md text-light-on-surface truncate" data-design-text-token="title-md">Employee Onboarding Agreement — Maya Lin</h1>
+            <div class="flex items-center gap-1.5">
+              <span id="assistant-status-dot" data-component-id="badge-dot" data-component-type="badge" data-component-variant="dot" role="status" aria-label="Workspace synced" class="inline-block w-1.5 h-1.5 rounded-full bg-success"></span>
+              <span id="assistant-status-text" class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Ready · Live preview synced</span>
+            </div>
+          </div>
+          <span class="font-mono text-mono-sm text-light-on-surface-variant px-gutter-sm py-0.5 rounded bg-light-surface-container border border-light-outline-variant tabular-nums" data-design-text-token="mono-sm">DOCX</span>
+        </div>
+
+        <!-- Conversation & Activity Thread -->
+        <div id="chat-thread" class="flex-1 overflow-y-auto thin-scroll p-gutter-lg flex flex-col gap-gutter-lg">
+
+          <!-- Assistant Intro + Extracted Fields -->
+          <div class="flex flex-col gap-gutter-sm pb-gutter-md border-b border-light-outline-variant">
+            <div class="flex items-center justify-between">
+              <span class="font-label text-label-md text-light-on-surface" data-design-text-token="label-md">Document Assistant</span>
+              <span class="font-body text-body-sm text-light-on-surface-variant tabular-nums" data-design-text-token="body-sm">2:08 PM</span>
+            </div>
+            <p class="font-body text-body-md text-light-on-surface text-pretty" data-design-text-token="body-md">
+              Loaded the Standard Onboarding Agreement template and extracted 4 fields from <span class="font-mono text-mono-sm text-light-on-surface">maya_lin_intake.pdf</span>. Specify any clause updates below.
+            </p>
+
+            <!-- Extracted Information Table (Clean bordered grouping, not a rounded card) -->
+            <div data-component-id="card-outlined" data-component-type="card" data-component-variant="outlined" class="rounded bg-light-surface-container-lowest border border-light-outline-variant divide-y divide-light-outline-variant">
+              <div class="px-gutter-md py-gutter-xs flex items-center justify-between">
+                <span class="font-label text-label-sm text-light-on-surface-variant" data-design-text-token="label-sm">4 fields extracted from intake form</span>
+                <span class="font-label text-label-sm text-success" data-design-text-token="label-sm">Verified</span>
+              </div>
+              <div class="px-gutter-md py-gutter-sm grid grid-cols-2 gap-x-gutter-md gap-y-gutter-sm">
+                <div class="flex flex-col">
+                  <span class="font-label text-label-sm text-light-on-surface-variant" data-design-text-token="label-sm">Candidate</span>
+                  <span class="font-body text-body-sm text-light-on-surface" data-design-text-token="body-sm">Maya Lin</span>
+                </div>
+                <div class="flex flex-col">
+                  <span class="font-label text-label-sm text-light-on-surface-variant" data-design-text-token="label-sm">Role</span>
+                  <span class="font-body text-body-sm text-light-on-surface" data-design-text-token="body-sm">Senior Product Designer</span>
+                </div>
+                <div class="flex flex-col">
+                  <span class="font-label text-label-sm text-light-on-surface-variant" data-design-text-token="label-sm">Start date</span>
+                  <span class="font-body text-body-sm text-light-on-surface tabular-nums" data-design-text-token="body-sm">Jan 12, 2027</span>
+                </div>
+                <div class="flex flex-col">
+                  <span class="font-label text-label-sm text-light-on-surface-variant" data-design-text-token="label-sm">Base salary</span>
+                  <span class="font-body text-body-sm text-light-on-surface tabular-nums" data-design-text-token="body-sm">$168,000 / yr</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- System Activity Indicator (Distinct from Assistant conversation) -->
+            <div class="flex items-center gap-1.5 pt-gutter-xs text-light-on-surface-variant">
+              <span class="w-1.5 h-1.5 rounded-full bg-light-outline shrink-0" aria-hidden="true"></span>
+              <span class="font-mono text-mono-sm" data-design-text-token="mono-sm">System · 4 fields extracted · Preview regenerated</span>
+            </div>
+          </div>
+
+          <!-- User Message 1 -->
+          <div class="flex flex-col items-end gap-1">
+            <div class="max-w-[92%] px-gutter-md py-gutter-sm rounded bg-light-surface-container text-light-on-surface">
+              <p class="font-body text-body-md text-pretty" data-design-text-token="body-md">
+                Add a $12,000 signing bonus paid in the first payroll cycle with a 12-month retention clawback, and set her work arrangement to hybrid in San Francisco.
+              </p>
+            </div>
+            <span class="font-body text-body-sm text-light-on-surface-variant tabular-nums" data-design-text-token="body-sm">Elena · 2:11 PM</span>
+          </div>
+
+          <!-- Assistant Response + Activity Summary -->
+          <div class="flex flex-col gap-gutter-sm">
+            <div class="flex items-center justify-between">
+              <span class="font-label text-label-md text-light-on-surface" data-design-text-token="label-md">Document Assistant</span>
+              <span class="font-body text-body-sm text-light-on-surface-variant tabular-nums" data-design-text-token="body-sm">2:11 PM</span>
+            </div>
+            <p class="font-body text-body-md text-light-on-surface text-pretty" data-design-text-token="body-md">
+              Updated Section 2 with the hybrid San Francisco schedule and inserted the $12,000 signing bonus with 12-month pro-rated repayment terms into Section 3.
+            </p>
+
+            <!-- Compact Change Summary with Toggleable Before/After Inspection -->
+            <div id="confirmation-card-v14" data-component-id="card-action" data-component-type="card" data-component-variant="action" class="p-gutter-md rounded bg-light-surface-container-lowest border border-light-outline-variant flex flex-col gap-gutter-sm">
+              <div class="flex items-center justify-between gap-gutter-sm">
+                <div class="flex items-center gap-1.5 min-w-0">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-success shrink-0" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg>
+                  <span class="font-title text-title-sm text-light-on-surface truncate" data-design-text-token="title-sm">Updated Sections 2 and 3</span>
+                </div>
+                <span class="font-mono text-mono-sm text-light-on-surface-variant shrink-0 tabular-nums" data-design-text-token="mono-sm">Draft v1.4</span>
+              </div>
+              <p class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">
+                Modified work arrangement (Hybrid SF, 3 days/week) and inserted signing bonus clause ($12,000).
+              </p>
+
+              <!-- Toggleable Before / After Comparison (Hidden until Inspect change clicked) -->
+              <div id="diff-inspect-v14" hidden class="rounded bg-light-surface-container-low border border-light-outline-variant p-gutter-sm flex flex-col gap-gutter-sm">
+                <div class="flex flex-col gap-1">
+                  <div class="flex items-center justify-between gap-gutter-sm">
+                    <span class="font-label text-label-sm text-light-on-surface" data-design-text-token="label-sm">Section 2 · Work Arrangement</span>
+                    <button type="button" data-scroll-target="section-2-work" class="btn-inspect-highlight font-label text-label-sm text-light-primary hover:underline cursor-pointer" data-design-text-token="label-sm">Highlight in preview</button>
+                  </div>
+                  <div class="flex flex-col gap-0.5 font-body text-body-sm">
+                    <span class="text-light-on-surface-variant" data-design-text-token="body-sm"><span class="font-label text-label-sm">Original:</span> <span class="line-through">On-site — San Francisco HQ (5 days/week)</span></span>
+                    <span class="text-on-highlight-insert bg-highlight-insert px-1.5 py-0.5 rounded-sm" data-design-text-token="body-sm"><span class="font-label text-label-sm">Proposed:</span> Hybrid — San Francisco HQ (3 days/week, Tue–Thu)</span>
+                  </div>
+                </div>
+                <div class="flex flex-col gap-1 pt-gutter-xs border-t border-light-outline-variant">
+                  <div class="flex items-center justify-between gap-gutter-sm">
+                    <span class="font-label text-label-sm text-light-on-surface" data-design-text-token="label-sm">Section 3 · Signing Bonus</span>
+                    <div class="flex items-center gap-gutter-sm">
+                      <button type="button" data-scroll-target="section-3-comp" class="btn-inspect-highlight font-label text-label-sm text-light-primary hover:underline cursor-pointer" data-design-text-token="label-sm">Highlight in preview</button>
+                      <button type="button" id="btn-inspect-revert-v14" class="font-label text-label-sm text-light-on-surface-variant hover:text-light-on-surface cursor-pointer" data-design-text-token="label-sm">Revert</button>
+                    </div>
+                  </div>
+                  <div class="flex flex-col gap-0.5 font-body text-body-sm">
+                    <span class="text-light-on-surface-variant" data-design-text-token="body-sm"><span class="font-label text-label-sm">Original:</span> <span class="line-through">No signing bonus clause</span></span>
+                    <span class="text-on-highlight-insert bg-highlight-insert px-1.5 py-0.5 rounded-sm" data-design-text-token="body-sm"><span class="font-label text-label-sm">Proposed:</span> $12,000 first-cycle bonus (12-mo pro-rated clawback)</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="flex items-center justify-between gap-gutter-sm pt-gutter-xs border-t border-light-outline-variant">
+                <div class="flex items-center gap-gutter-md">
+                  <button type="button" id="btn-inspect-v14" aria-expanded="false" class="font-label text-label-md text-light-primary hover:underline cursor-pointer" data-design-text-token="label-md">Inspect change</button>
+                  <button type="button" id="btn-scroll-diff" class="font-label text-label-md text-light-on-surface-variant hover:text-light-on-surface cursor-pointer" data-design-text-token="label-md">Highlight in preview</button>
+                </div>
+                <button type="button" id="btn-revert-v14" class="font-label text-label-md text-light-on-surface-variant hover:text-light-on-surface cursor-pointer" data-design-text-token="label-md">Revert edit</button>
+              </div>
+            </div>
+
+            <!-- System Activity Indicator -->
+            <div class="flex items-center gap-1.5 text-light-on-surface-variant">
+              <span class="w-1.5 h-1.5 rounded-full bg-success shrink-0" aria-hidden="true"></span>
+              <span class="font-mono text-mono-sm" data-design-text-token="mono-sm">System · Updated 2 sections · Validated clauses · Draft v1.4 saved</span>
+            </div>
+
+            <!-- Prominent Unresolved Information Banner -->
+            <div id="pending-warning-banner" role="status" class="px-gutter-md py-gutter-sm rounded bg-warning-container text-on-warning-container border border-warning/30 flex items-center justify-between gap-gutter-sm">
+              <div class="flex items-center gap-gutter-xs min-w-0">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="shrink-0" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"></path><path d="M12 9v4"></path><path d="M12 17h.01"></path></svg>
+                <span class="font-label text-label-sm truncate" data-design-text-token="label-sm">Equity vesting details require confirmation.</span>
+              </div>
+              <button type="button" id="btn-quick-resolve-equity" aria-expanded="false" class="font-label text-label-sm underline shrink-0 cursor-pointer" data-design-text-token="label-sm">Resolve</button>
+            </div>
+
+            <!-- Inline Focused Resolution Panel for Section 4 Equity (Hidden until Resolve clicked) -->
+            <div id="equity-resolve-panel" hidden class="p-gutter-md rounded bg-light-surface-container-lowest border border-light-outline-variant flex flex-col gap-gutter-sm">
+              <div class="flex items-center justify-between gap-gutter-sm">
+                <span class="font-title text-title-sm text-light-on-surface" data-design-text-token="title-sm">Resolve Section 4 · Equity Grant</span>
+                <span class="font-label text-label-sm text-warning" data-design-text-token="label-sm">Required</span>
+              </div>
+              <p class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">
+                Section 4 is missing the approved option grant count and vesting schedule required before finalization.
+              </p>
+              <div class="grid grid-cols-1 gap-gutter-sm">
+                <label class="flex flex-col gap-1">
+                  <span class="font-label text-label-sm text-light-on-surface-variant" data-design-text-token="label-sm">Option grant</span>
+                  <input id="equity-grant-input" type="text" value="18,000 Incentive Stock Options" class="h-8 px-gutter-sm rounded bg-light-surface-container-low border border-light-outline-variant font-body text-body-sm text-light-on-surface focus:outline-none focus:border-light-primary focus-visible:ring-2 focus-visible:ring-light-primary">
+                </label>
+                <label class="flex flex-col gap-1">
+                  <span class="font-label text-label-sm text-light-on-surface-variant" data-design-text-token="label-sm">Vesting schedule</span>
+                  <select id="equity-schedule-select" class="h-8 px-gutter-sm rounded bg-light-surface-container-low border border-light-outline-variant font-body text-body-sm text-light-on-surface focus:outline-none focus:border-light-primary focus-visible:ring-2 focus-visible:ring-light-primary">
+                    <option value="4-year vesting with a 1-year cliff (25% after 12 months, monthly thereafter)">4-year vesting, 1-year cliff (standard)</option>
+                    <option value="4-year monthly vesting with no cliff">4-year monthly, no cliff</option>
+                    <option value="3-year vesting with a 1-year cliff">3-year vesting, 1-year cliff</option>
+                  </select>
+                </label>
+              </div>
+              <div class="flex items-center justify-end gap-gutter-sm pt-gutter-xs border-t border-light-outline-variant">
+                <button type="button" id="btn-cancel-equity" class="h-7 px-gutter-sm rounded font-label text-label-sm text-light-on-surface-variant hover:bg-light-surface-container cursor-pointer" data-design-text-token="label-sm">Cancel</button>
+                <button type="button" id="btn-confirm-equity" class="h-7 px-gutter-md rounded bg-light-primary text-light-on-primary hover:bg-light-primary-container font-label text-label-sm cursor-pointer" data-design-text-token="label-sm">Confirm &amp; insert</button>
+              </div>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- Fixed Bottom Composer -->
+        <div class="p-gutter-md border-t border-light-outline-variant bg-light-surface-container-low flex flex-col gap-gutter-sm">
+          <!-- Suggested Contextual Actions -->
+          <div class="flex flex-wrap items-center gap-gutter-xs">
+            <button type="button" data-suggestion="Add a $1,500 home-office equipment stipend to Section 3." class="suggestion-chip inline-flex items-center gap-1 px-gutter-sm py-1 rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface-variant hover:border-light-primary hover:text-light-primary transition-colors duration-state-change cursor-pointer">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"></path><path d="M12 5v14"></path></svg>
+              <span class="font-label text-label-sm" data-design-text-token="label-sm">Add remote stipend</span>
+            </button>
+            <button type="button" data-suggestion="Set equity grant to 18,000 ISOs with a 4-year vesting schedule and 1-year cliff." class="suggestion-chip inline-flex items-center gap-1 px-gutter-sm py-1 rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface-variant hover:border-light-primary hover:text-light-primary transition-colors duration-state-change cursor-pointer">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg>
+              <span class="font-label text-label-sm" data-design-text-token="label-sm">Review equity vesting details</span>
+            </button>
+          </div>
+
+          <!-- Composer Box -->
+          <form id="composer-form" class="rounded bg-light-surface-container-lowest border border-light-outline-variant focus-within:border-light-primary focus-within:ring-1 focus-within:ring-light-primary p-gutter-sm flex flex-col gap-gutter-xs transition-colors duration-state-change">
+            <!-- Attached File Pill -->
+            <div class="flex items-center gap-gutter-xs">
+              <span class="inline-flex items-center gap-1.5 px-gutter-sm py-0.5 rounded-sm bg-light-surface-container-low border border-light-outline-variant text-light-on-surface-variant">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="text-light-primary shrink-0" aria-hidden="true"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
+                <span class="font-mono text-mono-sm" data-design-text-token="mono-sm">maya_lin_intake.pdf</span>
+              </span>
+            </div>
+
+            <textarea id="composer-input" rows="2" placeholder="Describe a clause edit, term adjustment, or missing detail..." aria-label="Message Document Assistant" class="w-full resize-none border-0 bg-transparent p-gutter-xs text-body-md text-light-on-surface placeholder:text-light-on-surface-variant focus:ring-0 focus:outline-none"></textarea>
+
+            <div class="flex items-center justify-between gap-gutter-sm pt-gutter-xs border-t border-light-outline-variant">
+              <div class="flex items-center gap-gutter-xs">
+                <button type="button" aria-label="Attach reference document" title="Attach document" class="inline-flex items-center justify-center p-gutter-xs rounded text-light-on-surface-variant hover:bg-light-surface-container hover:text-light-on-surface transition-colors duration-state-change cursor-pointer">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"></path></svg>
+                </button>
+                <span class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Press Enter to apply</span>
+              </div>
+              <button id="btn-send" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="submit" class="h-7 inline-flex items-center justify-center gap-1.5 px-gutter-md rounded bg-light-primary text-light-on-primary hover:bg-light-primary-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary transition-colors duration-state-change cursor-pointer">
+                <span class="font-label text-label-md" data-design-text-token="label-md">Apply</span>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 7-7 7 7"></path><path d="M12 19V5"></path></svg>
+              </button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <!-- 3. RIGHT DOCUMENT PREVIEW PANEL (Remaining Available Width) -->
+      <main aria-label="Live document preview" class="flex flex-col bg-light-surface min-h-[1024px] relative" data-stitch-vh="min-h-[1024px]===min-h-screen">
+        <!-- Document Toolbar -->
+        <div class="px-gutter-lg py-gutter-sm bg-light-surface-container-low border-b border-light-outline-variant flex flex-wrap items-center justify-between gap-gutter-md">
+          <!-- Left: Doc Title, Format & Draft Version -->
+          <div class="flex items-center gap-gutter-sm min-w-0">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="text-light-on-surface-variant shrink-0" aria-hidden="true"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" x2="8" y1="13" y2="13"></line><line x1="16" x2="8" y1="17" y2="17"></line><line x1="10" x2="8" y1="9" y2="9"></line></svg>
+            <span class="font-title text-title-sm text-light-on-surface truncate" data-design-text-token="title-sm">Employee_Onboarding_Maya_Lin.docx</span>
+            <span id="draft-version-badge" data-component-id="badge-status" data-component-type="badge" data-component-variant="status" role="status" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-0.5 rounded-full bg-light-surface-container text-light-on-surface-variant border border-light-outline-variant shrink-0">
+              <span id="draft-version-text" class="font-mono text-mono-sm tabular-nums" data-design-text-token="mono-sm">Draft v1.4</span>
+            </span>
+          </div>
+
+          <!-- Right: Zoom, Page Nav, Download & Export -->
+          <div class="flex items-center gap-gutter-md flex-wrap">
+            <!-- Zoom Controls -->
+            <div class="flex items-center gap-gutter-xs bg-light-surface-container-lowest border border-light-outline-variant rounded px-gutter-xs py-0.5">
+              <button type="button" id="btn-zoom-out" aria-label="Zoom out" class="p-0.5 rounded text-light-on-surface-variant hover:text-light-on-surface cursor-pointer">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"></path></svg>
+              </button>
+              <span id="zoom-level" class="font-mono text-mono-sm text-light-on-surface px-gutter-xs tabular-nums" data-design-text-token="mono-sm">100%</span>
+              <button type="button" id="btn-zoom-in" aria-label="Zoom in" class="p-0.5 rounded text-light-on-surface-variant hover:text-light-on-surface cursor-pointer">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"></path><path d="M12 5v14"></path></svg>
+              </button>
+            </div>
+
+            <!-- Page Navigation -->
+            <div class="flex items-center gap-gutter-xs">
+              <button type="button" id="btn-prev-page" aria-label="Previous page" class="h-7 w-7 inline-flex items-center justify-center rounded text-light-on-surface-variant hover:bg-light-surface-container hover:text-light-on-surface cursor-pointer">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg>
+              </button>
+              <span id="page-indicator" class="font-label text-label-md text-light-on-surface-variant tabular-nums" data-design-text-token="label-md">Page 1 of 2</span>
+              <button type="button" id="btn-next-page" aria-label="Next page" class="h-7 w-7 inline-flex items-center justify-center rounded text-light-on-surface-variant hover:bg-light-surface-container hover:text-light-on-surface cursor-pointer">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
+              </button>
+            </div>
+
+            <!-- Download & Export -->
+            <div class="flex items-center gap-gutter-xs pl-gutter-sm border-l border-light-outline-variant">
+              <button id="btn-download-doc" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Download DOCX" title="Download DOCX" class="h-7 w-7 inline-flex items-center justify-center rounded text-light-on-surface-variant hover:bg-light-surface-container hover:text-light-on-surface transition-colors duration-state-change cursor-pointer">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" x2="12" y1="15" y2="3"></line></svg>
+              </button>
+              <button id="btn-export-doc" data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="h-7 inline-flex items-center justify-center gap-gutter-xs px-gutter-sm rounded bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container transition-colors duration-state-change cursor-pointer">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"></path><polyline points="16 6 12 2 8 6"></polyline><line x1="12" x2="12" y1="2" y2="15"></line></svg>
+                <span class="font-label text-label-md" data-design-text-token="label-md">Export</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Document Finalization Readiness Summary Strip -->
+        <div id="readiness-summary-strip" class="px-gutter-lg py-gutter-xs bg-light-surface-container-low border-b border-light-outline-variant flex flex-wrap items-center justify-between gap-gutter-sm">
+          <div class="flex flex-wrap items-center gap-gutter-md">
+            <span id="readiness-version" class="font-mono text-mono-sm text-light-on-surface tabular-nums" data-design-text-token="mono-sm">Draft v1.4</span>
+            <span class="text-light-outline-variant" aria-hidden="true">·</span>
+            <span class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">2 confirmed changes</span>
+            <span class="text-light-outline-variant" aria-hidden="true">·</span>
+            <span id="readiness-unresolved" class="font-label text-label-sm text-warning" data-design-text-token="label-sm">1 unresolved field</span>
+            <span class="text-light-outline-variant" aria-hidden="true">·</span>
+            <span class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">0 validation errors</span>
+            <span class="text-light-outline-variant" aria-hidden="true">·</span>
+            <span class="font-mono text-mono-sm text-light-on-surface-variant" data-design-text-token="mono-sm">DOCX</span>
+          </div>
+          <span id="readiness-status-label" class="font-label text-label-sm text-warning" data-design-text-token="label-sm">1 item blocking finalization</span>
+        </div>
+
+        <!-- Inline Finalization Confirmation Bar (Hidden by default) -->
+        <div id="finalize-confirm-bar" hidden class="bg-light-surface-container-lowest px-gutter-lg py-gutter-sm border-b border-light-outline-variant flex flex-wrap items-center justify-between gap-gutter-md">
+          <div class="flex items-center gap-gutter-sm">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="text-light-primary shrink-0" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="12" x2="12" y1="8" y2="12"></line><line x1="12" x2="12.01" y1="16" y2="16"></line></svg>
+            <span class="font-body text-body-sm text-light-on-surface" data-design-text-token="body-sm">Lock Draft v1.4 and mark ready for candidate signature?</span>
+          </div>
+          <div class="flex items-center gap-gutter-sm">
+            <button type="button" id="btn-cancel-finalize" class="h-7 px-gutter-sm rounded font-label text-label-md text-light-on-surface-variant hover:bg-light-surface-container cursor-pointer" data-design-text-token="label-md">Cancel</button>
+            <button type="button" id="btn-confirm-finalize" class="h-7 px-gutter-md rounded bg-light-primary text-light-on-primary hover:bg-light-primary-container font-label text-label-md cursor-pointer" data-design-text-token="label-md">Confirm &amp; lock</button>
+          </div>
+        </div>
+
+        <!-- Preview Regeneration Bar (Hidden by default) -->
+        <div id="regenerating-banner" hidden class="bg-highlight-insert text-on-highlight-insert px-gutter-lg py-gutter-xs border-b border-light-outline-variant flex items-center justify-center gap-gutter-sm">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="icon-spin" aria-hidden="true"><path d="M21 12a9 9 0 1 1-6.219-8.56"></path></svg>
+          <span class="font-label text-label-md" data-design-text-token="label-md">Updating document preview...</span>
+        </div>
+
+        <!-- Inline Toast Notification (Hidden by default) -->
+        <div id="workspace-toast" hidden role="status" class="absolute top-14 right-6 z-20 px-gutter-md py-gutter-sm rounded bg-light-inverse-surface text-light-inverse-on-surface flex items-center gap-gutter-sm paper-sheet">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg>
+          <span id="workspace-toast-text" class="font-label text-label-md" data-design-text-token="label-md">Changes saved.</span>
+        </div>
+
+        <!-- Document Canvas Area -->
+        <div class="flex-1 overflow-y-auto thin-scroll p-gutter-xl flex justify-center items-start">
+          <div id="paper-zoom-wrapper" class="w-full max-w-[740px] origin-top transition-transform duration-surface-enter">
+
+            <!-- PAGE 1 (Authentic Document Typography: Newsreader Serif) -->
+            <article id="doc-page-1" class="bg-light-surface-container-lowest border border-light-outline-variant rounded-sm paper-sheet p-page-margin flex flex-col gap-gutter-xl">
+              <!-- Letterhead -->
+              <header class="flex items-start justify-between gap-gutter-lg pb-gutter-lg border-b border-light-outline-variant">
+                <div class="flex flex-col gap-gutter-xs">
+                  <span class="font-headline text-headline-md text-light-on-surface" data-design-text-token="headline-md">Northstar Systems Inc.</span>
+                  <span class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">548 Market Street, Suite 41200 · San Francisco, CA 94104</span>
+                </div>
+                <div class="flex flex-col items-end gap-gutter-xs">
+                  <span class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums" data-design-text-token="mono-sm">REF: HR-2027-019</span>
+                  <span class="font-body text-body-sm text-light-on-surface-variant tabular-nums" data-design-text-token="body-sm">December 22, 2026</span>
+                </div>
+              </header>
+
+              <!-- Document Title & Recipient -->
+              <div class="flex flex-col gap-gutter-sm">
+                <h2 class="font-headline text-headline-lg text-light-on-surface" data-design-text-token="headline-lg">Employee Onboarding Agreement</h2>
+                <p class="font-headline text-doc-body text-light-on-surface-variant text-pretty" data-design-text-token="doc-body">
+                  This Employment &amp; Onboarding Agreement (&#34;Agreement&#34;) sets forth the terms of employment between Northstar Systems Inc. (&#34;Company&#34;) and Maya Lin (&#34;Employee&#34;).
+                </p>
+              </div>
+
+              <!-- Key Terms Summary Table -->
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-gutter-md py-gutter-md border-y border-light-outline-variant">
+                <div class="flex flex-col gap-0.5">
+                  <span class="font-label text-label-sm text-light-on-surface-variant" data-design-text-token="label-sm">Employee</span>
+                  <span class="font-title text-title-sm text-light-on-surface" data-design-text-token="title-sm">Maya Lin</span>
+                </div>
+                <div class="flex flex-col gap-0.5">
+                  <span class="font-label text-label-sm text-light-on-surface-variant" data-design-text-token="label-sm">Role Title</span>
+                  <span class="font-title text-title-sm text-light-on-surface" data-design-text-token="title-sm">Sr. Product Designer</span>
+                </div>
+                <div class="flex flex-col gap-0.5">
+                  <span class="font-label text-label-sm text-light-on-surface-variant" data-design-text-token="label-sm">Start Date</span>
+                  <span class="font-title text-title-sm text-light-on-surface tabular-nums" data-design-text-token="title-sm">Jan 12, 2027</span>
+                </div>
+                <div class="flex flex-col gap-0.5">
+                  <span class="font-label text-label-sm text-light-on-surface-variant" data-design-text-token="label-sm">Reports To</span>
+                  <span class="font-title text-title-sm text-light-on-surface" data-design-text-token="title-sm">Marcus Chen</span>
+                </div>
+              </div>
+
+              <!-- Section 1 -->
+              <section class="flex flex-col gap-gutter-xs">
+                <h3 class="font-headline text-headline-md text-light-on-surface" data-design-text-token="headline-md">1. Position and Duties</h3>
+                <p class="font-headline text-doc-body text-light-on-surface text-pretty max-w-prose" data-design-text-token="doc-body">
+                  You will serve as Senior Product Designer in the Core Workspace group, reporting to the Vice President of Design. You agree to devote your full business time, attention, and best efforts to the performance of your duties.
+                </p>
+              </section>
+
+              <!-- Section 2 (Modified Content) -->
+              <section id="section-2-work" class="flex flex-col gap-gutter-xs">
+                <div class="flex items-center justify-between gap-gutter-sm">
+                  <h3 class="font-headline text-headline-md text-light-on-surface" data-design-text-token="headline-md">2. Start Date and Work Arrangement</h3>
+                  <span class="font-mono text-mono-sm text-light-on-surface-variant" data-design-text-token="mono-sm">Modified · v1.4</span>
+                </div>
+                <p class="font-headline text-doc-body text-light-on-surface text-pretty max-w-prose" data-design-text-token="doc-body">
+                  Your employment commences on January 12, 2027. Your primary work arrangement is
+                  <mark id="diff-hybrid" class="bg-highlight-diff text-on-highlight-diff border-b border-light-outline px-1 py-0.5">Hybrid — San Francisco HQ (3 days per week in-office, Tuesday through Thursday)</mark>,
+                  with flexibility to work remotely on Mondays and Fridays.
+                </p>
+              </section>
+
+              <!-- Section 3 (Newly Inserted Content + Dynamic Stipend Slot) -->
+              <section id="section-3-comp" class="flex flex-col gap-gutter-xs">
+                <div class="flex items-center justify-between gap-gutter-sm">
+                  <h3 class="font-headline text-headline-md text-light-on-surface" data-design-text-token="headline-md">3. Compensation and Sign-On Bonus</h3>
+                  <span class="font-mono text-mono-sm text-light-primary" data-design-text-token="mono-sm">Inserted · v1.4</span>
+                </div>
+                <p class="font-headline text-doc-body text-light-on-surface text-pretty max-w-prose" data-design-text-token="doc-body">
+                  Your initial base salary will be $168,000 per year, payable in semi-monthly installments in accordance with Company payroll practices.
+                  <mark id="diff-bonus" class="bg-highlight-insert text-on-highlight-insert border-b border-light-primary px-1 py-0.5">In addition, you will receive a one-time signing bonus of $12,000, payable on your first regular payroll cycle, subject to pro-rated repayment if you voluntarily resign within 12 months of your start date.</mark>
+                </p>
+                <p id="diff-stipend" hidden class="font-headline text-doc-body text-light-on-surface text-pretty max-w-prose" data-design-text-token="doc-body">
+                  <mark class="bg-highlight-insert text-on-highlight-insert border-b border-light-primary px-1 py-0.5">The Company also provides a $1,500 home-office equipment stipend reimbursable within 60 days of your start date.</mark>
+                </p>
+              </section>
+
+              <!-- Section 4 (Pending Confirmation) -->
+              <section id="section-4-equity" class="flex flex-col gap-gutter-xs">
+                <div class="flex items-center justify-between gap-gutter-sm">
+                  <h3 class="font-headline text-headline-md text-light-on-surface" data-design-text-token="headline-md">4. Equity and Benefits</h3>
+                  <span id="equity-status-tag" class="font-label text-label-sm text-warning" data-design-text-token="label-sm">Requires confirmation</span>
+                </div>
+                <p id="equity-body-text" class="font-headline text-doc-body text-light-on-surface text-pretty max-w-prose" data-design-text-token="doc-body">
+                  Subject to Board approval, you will be granted an option to purchase shares of Company Common Stock.
+                  <span id="equity-placeholder-span" class="bg-warning-container text-on-warning-container px-1.5 py-0.5 rounded-sm font-label text-label-md">[Pending confirmation: 4-year vesting schedule and 1-year cliff]</span>
+                  You will also be eligible for Company medical, dental, vision, and 401(k) plans effective on your start date.
+                </p>
+              </section>
+
+              <!-- Page Footer -->
+              <footer class="pt-gutter-lg border-t border-light-outline-variant flex items-center justify-between text-light-on-surface-variant">
+                <span class="font-body text-body-sm" data-design-text-token="body-sm">Confidential · Northstar Systems Inc.</span>
+                <span class="font-mono text-mono-sm tabular-nums" data-design-text-token="mono-sm">Page 1 of 2</span>
+              </footer>
+            </article>
+
+            <!-- PAGE 2 (Hidden until Page 2 selected) -->
+            <article id="doc-page-2" hidden class="bg-light-surface-container-lowest border border-light-outline-variant rounded-sm paper-sheet p-page-margin flex flex-col gap-gutter-xl">
+              <header class="flex items-center justify-between pb-gutter-md border-b border-light-outline-variant">
+                <span class="font-label text-label-md text-light-on-surface-variant" data-design-text-token="label-md">Employee Onboarding Agreement — Maya Lin</span>
+                <span class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums" data-design-text-token="mono-sm">REF: HR-2027-019</span>
+              </header>
+
+              <section class="flex flex-col gap-gutter-xs">
+                <h3 class="font-headline text-headline-md text-light-on-surface" data-design-text-token="headline-md">5. Confidentiality and Proprietary Information</h3>
+                <p class="font-headline text-doc-body text-light-on-surface text-pretty max-w-prose" data-design-text-token="doc-body">
+                  As a condition of employment, you will execute and abide by the Company&#39;s standard Employee Proprietary Information and Inventions Assignment Agreement prior to your start date.
+                </p>
+              </section>
+
+              <section class="flex flex-col gap-gutter-xs">
+                <h3 class="font-headline text-headline-md text-light-on-surface" data-design-text-token="headline-md">6. At-Will Employment</h3>
+                <p class="font-headline text-doc-body text-light-on-surface text-pretty max-w-prose" data-design-text-token="doc-body">
+                  Employment with the Company is for no specific period of time. Your employment is &#34;at will,&#34; meaning either you or the Company may terminate the relationship at any time, with or without cause or advance notice.
+                </p>
+              </section>
+
+              <!-- Signatures -->
+              <section class="pt-gutter-lg border-t border-light-outline-variant grid grid-cols-1 sm:grid-cols-2 gap-gutter-xl">
+                <div class="flex flex-col gap-gutter-md">
+                  <span class="font-label text-label-md text-light-on-surface-variant" data-design-text-token="label-md">For Northstar Systems Inc.</span>
+                  <div class="pt-gutter-xl border-b border-light-outline-variant"></div>
+                  <div class="flex flex-col">
+                    <span class="font-title text-title-sm text-light-on-surface" data-design-text-token="title-sm">Elena Vance</span>
+                    <span class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Head of People Operations</span>
+                  </div>
+                </div>
+                <div class="flex flex-col gap-gutter-md">
+                  <span class="font-label text-label-md text-light-on-surface-variant" data-design-text-token="label-md">Accepted and Agreed</span>
+                  <div class="pt-gutter-xl border-b border-light-outline-variant"></div>
+                  <div class="flex flex-col">
+                    <span class="font-title text-title-sm text-light-on-surface" data-design-text-token="title-sm">Maya Lin</span>
+                    <span class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Date: ______________________</span>
+                  </div>
+                </div>
+              </section>
+
+              <footer class="pt-gutter-lg border-t border-light-outline-variant flex items-center justify-between text-light-on-surface-variant">
+                <span class="font-body text-body-sm" data-design-text-token="body-sm">Confidential · Northstar Systems Inc.</span>
+                <span class="font-mono text-mono-sm tabular-nums" data-design-text-token="mono-sm">Page 2 of 2</span>
+              </footer>
+            </article>
+
+          </div>
+        </div>
+
+        <!-- Inline Change History Drawer (Hidden by default) -->
+        <aside id="history-drawer" hidden aria-label="Document change history" class="absolute top-12 right-0 bottom-0 w-80 bg-light-surface-container-low border-l border-light-outline-variant p-gutter-lg flex flex-col gap-gutter-md z-20 paper-sheet">
+          <div class="flex items-center justify-between pb-gutter-sm border-b border-light-outline-variant">
+            <h2 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">Change history</h2>
+            <button type="button" id="btn-close-history" aria-label="Close change history" class="p-gutter-xs rounded text-light-on-surface-variant hover:bg-light-surface-container cursor-pointer">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg>
+            </button>
+          </div>
+          <ul id="history-list" class="flex flex-col gap-gutter-md overflow-y-auto thin-scroll">
+            <li class="flex flex-col gap-gutter-xs pb-gutter-sm border-b border-light-outline-variant">
+              <div class="flex items-center justify-between">
+                <span class="font-mono text-mono-sm text-light-primary" data-design-text-token="mono-sm">v1.4 · Current</span>
+                <span class="font-body text-body-sm text-light-on-surface-variant tabular-nums" data-design-text-token="body-sm">2:11 PM</span>
+              </div>
+              <p class="font-body text-body-sm text-light-on-surface" data-design-text-token="body-sm">Added $12,000 signing bonus (12-mo clawback) and Hybrid SF arrangement.</p>
+            </li>
+            <li class="flex flex-col gap-gutter-xs pb-gutter-sm border-b border-light-outline-variant">
+              <div class="flex items-center justify-between">
+                <span class="font-mono text-mono-sm text-light-on-surface-variant" data-design-text-token="mono-sm">v1.3</span>
+                <span class="font-body text-body-sm text-light-on-surface-variant tabular-nums" data-design-text-token="body-sm">2:08 PM</span>
+              </div>
+              <p class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Extracted 4 fields from maya_lin_intake.pdf.</p>
+            </li>
+            <li class="flex flex-col gap-gutter-xs pb-gutter-sm border-b border-light-outline-variant">
+              <div class="flex items-center justify-between">
+                <span class="font-mono text-mono-sm text-light-on-surface-variant" data-design-text-token="mono-sm">v1.2</span>
+                <span class="font-body text-body-sm text-light-on-surface-variant tabular-nums" data-design-text-token="body-sm">1:54 PM</span>
+              </div>
+              <p class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Updated reporting manager to Marcus Chen.</p>
+            </li>
+            <li class="flex flex-col gap-gutter-xs">
+              <div class="flex items-center justify-between">
+                <span class="font-mono text-mono-sm text-light-on-surface-variant" data-design-text-token="mono-sm">v1.0</span>
+                <span class="font-body text-body-sm text-light-on-surface-variant tabular-nums" data-design-text-token="body-sm">1:40 PM</span>
+              </div>
+              <p class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Created from Standard Onboarding Agreement template.</p>
+            </li>
+          </ul>
+        </aside>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      var version = 1.4;
+      var zoom = 100;
+      var currentPage = 1;
+      var historyCount = 4;
+
+      var sidebar = document.getElementById('left-sidebar');
+      var mobileToggle = document.getElementById('mobile-nav-toggle');
+      var historyDrawer = document.getElementById('history-drawer');
+      var historyToggle = document.getElementById('btn-history-toggle');
+      var closeHistory = document.getElementById('btn-close-history');
+      var historyList = document.getElementById('history-list');
+      var historyCountBadge = document.getElementById('history-count-badge');
+
+      var chatThread = document.getElementById('chat-thread');
+      var composerForm = document.getElementById('composer-form');
+      var composerInput = document.getElementById('composer-input');
+      var regeneratingBanner = document.getElementById('regenerating-banner');
+      var statusDot = document.getElementById('assistant-status-dot');
+      var statusText = document.getElementById('assistant-status-text');
+      var draftVersionText = document.getElementById('draft-version-text');
+      var readinessVersion = document.getElementById('readiness-version');
+      var readinessUnresolved = document.getElementById('readiness-unresolved');
+      var headerSaveText = document.getElementById('header-save-text');
+
+      var finalizeBar = document.getElementById('finalize-confirm-bar');
+      var page1 = document.getElementById('doc-page-1');
+      var page2 = document.getElementById('doc-page-2');
+      var pageIndicator = document.getElementById('page-indicator');
+      var zoomLabel = document.getElementById('zoom-level');
+      var zoomWrapper = document.getElementById('paper-zoom-wrapper');
+
+      var toast = document.getElementById('workspace-toast');
+      var toastText = document.getElementById('workspace-toast-text');
+
+      function showToast(msg) {
+        toastText.textContent = msg;
+        toast.hidden = false;
+        setTimeout(function () {
+          toast.hidden = true;
+        }, 2600);
+      }
+
+      if (mobileToggle && sidebar) {
+        mobileToggle.addEventListener('click', function () {
+          sidebar.classList.toggle('hidden');
+          sidebar.classList.toggle('flex');
+        });
+      }
+
+      if (historyToggle && historyDrawer) {
+        historyToggle.addEventListener('click', function () {
+          var isHidden = historyDrawer.hidden;
+          historyDrawer.hidden = !isHidden;
+          historyToggle.setAttribute('aria-expanded', String(isHidden));
+        });
+      }
+
+      if (closeHistory && historyDrawer) {
+        closeHistory.addEventListener('click', function () {
+          historyDrawer.hidden = true;
+          historyToggle.setAttribute('aria-expanded', 'false');
+        });
+      }
+
+      var inspectBtn = document.getElementById('btn-inspect-v14');
+      var inspectPanel = document.getElementById('diff-inspect-v14');
+      if (inspectBtn && inspectPanel) {
+        inspectBtn.addEventListener('click', function () {
+          var isHidden = inspectPanel.hidden;
+          inspectPanel.hidden = !isHidden;
+          inspectBtn.setAttribute('aria-expanded', String(isHidden));
+          inspectBtn.textContent = isHidden ? 'Hide diff' : 'Inspect change';
+        });
+      }
+
+      document.querySelectorAll('.btn-inspect-highlight').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          setPage(1);
+          var targetId = btn.getAttribute('data-scroll-target');
+          var target = targetId ? document.getElementById(targetId) : null;
+          if (target) target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        });
+      });
+
+      document.getElementById('btn-zoom-in').addEventListener('click', function () {
+        if (zoom < 120) {
+          zoom += 10;
+          zoomLabel.textContent = zoom + '%';
+          zoomWrapper.style.transform = 'scale(' + (zoom / 100) + ')';
+        }
+      });
+
+      document.getElementById('btn-zoom-out').addEventListener('click', function () {
+        if (zoom > 80) {
+          zoom -= 10;
+          zoomLabel.textContent = zoom + '%';
+          zoomWrapper.style.transform = 'scale(' + (zoom / 100) + ')';
+        }
+      });
+
+      function setPage(p) {
+        currentPage = p;
+        page1.hidden = p !== 1;
+        page2.hidden = p !== 2;
+        pageIndicator.textContent = 'Page ' + p + ' of 2';
+      }
+
+      document.getElementById('btn-prev-page').addEventListener('click', function () {
+        if (currentPage > 1) setPage(currentPage - 1);
+      });
+
+      document.getElementById('btn-next-page').addEventListener('click', function () {
+        if (currentPage < 2) setPage(currentPage + 1);
+      });
+
+      document.getElementById('btn-download-doc').addEventListener('click', function () {
+        showToast('Prepared Employee_Onboarding_Maya_Lin.docx.');
+      });
+
+      document.getElementById('btn-export-doc').addEventListener('click', function () {
+        showToast('Use the canvas Export toolbar for ZIP or Figma.');
+      });
+
+      document.getElementById('btn-finalize').addEventListener('click', function () {
+        finalizeBar.hidden = false;
+      });
+
+      document.getElementById('btn-cancel-finalize').addEventListener('click', function () {
+        finalizeBar.hidden = true;
+      });
+
+      document.getElementById('btn-confirm-finalize').addEventListener('click', function () {
+        finalizeBar.hidden = true;
+        draftVersionText.textContent = 'Final v' + version.toFixed(1);
+        if (readinessVersion) readinessVersion.textContent = 'Final v' + version.toFixed(1);
+        showToast('Document locked and marked ready for signature.');
+      });
+
+      document.getElementById('btn-scroll-diff').addEventListener('click', function () {
+        setPage(1);
+        var target = document.getElementById('section-3-comp');
+        if (target) target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      });
+
+      function revertToV13() {
+        var bonus = document.getElementById('diff-bonus');
+        if (bonus) bonus.hidden = true;
+        draftVersionText.textContent = 'Draft v1.3';
+        if (readinessVersion) readinessVersion.textContent = 'Draft v1.3';
+        headerSaveText.textContent = 'Reverted · Just now';
+        showToast('Reverted Sections 2 and 3 to v1.3.');
+      }
+
+      document.getElementById('btn-revert-v14').addEventListener('click', revertToV13);
+      var inspectRevertBtn = document.getElementById('btn-inspect-revert-v14');
+      if (inspectRevertBtn) inspectRevertBtn.addEventListener('click', revertToV13);
+      document.getElementById('btn-undo').addEventListener('click', revertToV13);
+
+      function markEquityResolved(clauseText) {
+        var eqSpan = document.getElementById('equity-placeholder-span');
+        if (eqSpan) {
+          eqSpan.className = 'bg-highlight-insert text-on-highlight-insert border-b border-light-primary px-1 py-0.5';
+          eqSpan.textContent = clauseText;
+        }
+        var eqTag = document.getElementById('equity-status-tag');
+        if (eqTag) {
+          eqTag.className = 'font-mono text-mono-sm text-light-primary';
+          eqTag.textContent = 'Inserted · v' + version.toFixed(1);
+        }
+        var warnBanner = document.getElementById('pending-warning-banner');
+        if (warnBanner) warnBanner.hidden = true;
+        var resolvePanel = document.getElementById('equity-resolve-panel');
+        if (resolvePanel) resolvePanel.hidden = true;
+        if (readinessUnresolved) {
+          readinessUnresolved.textContent = '0 unresolved fields';
+          readinessUnresolved.className = 'font-label text-label-sm text-success';
+        }
+        var readinessStatus = document.getElementById('readiness-status-label');
+        if (readinessStatus) {
+          readinessStatus.textContent = 'Ready for finalization';
+          readinessStatus.className = 'font-label text-label-sm text-success';
+        }
+      }
+
+      function applyAssistantUpdate(userText, customClause) {
+        var lower = userText.toLowerCase();
+        regeneratingBanner.hidden = false;
+        statusDot.className = 'inline-block w-1.5 h-1.5 rounded-full bg-warning';
+        statusText.textContent = 'Updating preview...';
+
+        var userBubble = document.createElement('div');
+        userBubble.className = 'flex flex-col items-end gap-1';
+        userBubble.innerHTML =
+          '<div class="max-w-[92%] px-gutter-md py-gutter-sm rounded bg-light-surface-container text-light-on-surface">' +
+          '<p class="font-body text-body-md text-pretty"></p></div>' +
+          '<span class="font-body text-body-sm text-light-on-surface-variant tabular-nums">Elena · Just now</span>';
+        userBubble.querySelector('p').textContent = userText;
+        chatThread.appendChild(userBubble);
+        chatThread.scrollTop = chatThread.scrollHeight;
+
+        setTimeout(function () {
+          version = Math.round((version + 0.1) * 10) / 10;
+          historyCount += 1;
+          var verStr = 'v' + version.toFixed(1);
+          draftVersionText.textContent = 'Draft ' + verStr;
+          if (readinessVersion) readinessVersion.textContent = 'Draft ' + verStr;
+          headerSaveText.textContent = 'Saved · Just now';
+          historyCountBadge.querySelector('span').textContent = String(historyCount);
+
+          var summaryTitle = 'Updated document clause';
+          var summaryDesc = 'Applied requested edit to the live draft.';
+
+          if (lower.indexOf('stipend') !== -1 || lower.indexOf('home-office') !== -1) {
+            document.getElementById('diff-stipend').hidden = false;
+            summaryTitle = 'Added home-office stipend';
+            summaryDesc = 'Inserted $1,500 equipment allowance into Section 3.';
+          } else if (lower.indexOf('equity') !== -1 || lower.indexOf('cliff') !== -1 || lower.indexOf('4-year') !== -1 || customClause) {
+            markEquityResolved(customClause || 'The grant covers 18,000 Incentive Stock Options vesting over 4 years with a 1-year cliff (25% after 12 months, monthly thereafter).');
+            summaryTitle = 'Updated Section 4 equity terms';
+            summaryDesc = customClause ? userText : 'Confirmed 18,000 ISOs with 4-year vesting and 1-year cliff.';
+          }
+
+          var aiResp = document.createElement('div');
+          aiResp.className = 'flex flex-col gap-gutter-sm';
+          aiResp.innerHTML =
+            '<div class="flex items-center justify-between">' +
+            '<span class="font-label text-label-md text-light-on-surface">Document Assistant</span>' +
+            '<span class="font-body text-body-sm text-light-on-surface-variant tabular-nums">Just now</span></div>' +
+            '<div class="p-gutter-md rounded bg-light-surface-container-lowest border border-light-outline-variant flex flex-col gap-gutter-xs">' +
+            '<div class="flex items-center justify-between gap-gutter-sm">' +
+            '<span class="font-title text-title-sm text-light-on-surface"></span>' +
+            '<span class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums"></span></div>' +
+            '<p class="font-body text-body-sm text-light-on-surface-variant"></p></div>' +
+            '<div class="flex items-center gap-1.5 text-light-on-surface-variant">' +
+            '<span class="w-1.5 h-1.5 rounded-full bg-success shrink-0" aria-hidden="true"></span>' +
+            '<span class="font-mono text-mono-sm">System · Updated clause · Validated · Draft ' + verStr + ' saved</span></div>';
+          aiResp.querySelector('span.font-title').textContent = summaryTitle;
+          aiResp.querySelector('span.font-mono').textContent = 'Draft ' + verStr;
+          aiResp.querySelector('p').textContent = summaryDesc;
+          chatThread.appendChild(aiResp);
+          chatThread.scrollTop = chatThread.scrollHeight;
+
+          var histItem = document.createElement('li');
+          histItem.className = 'flex flex-col gap-gutter-xs pb-gutter-sm border-b border-light-outline-variant';
+          histItem.innerHTML =
+            '<div class="flex items-center justify-between"><span class="font-mono text-mono-sm text-light-primary"></span>' +
+            '<span class="font-body text-body-sm text-light-on-surface-variant tabular-nums">Just now</span></div>' +
+            '<p class="font-body text-body-sm text-light-on-surface"></p>';
+          histItem.querySelector('span.font-mono').textContent = verStr;
+          histItem.querySelector('p').textContent = summaryDesc;
+          historyList.insertBefore(histItem, historyList.firstChild);
+
+          regeneratingBanner.hidden = true;
+          statusDot.className = 'inline-block w-1.5 h-1.5 rounded-full bg-success';
+          statusText.textContent = 'Ready · Live preview synced';
+        }, 450);
+      }
+
+      document.querySelectorAll('.suggestion-chip').forEach(function (chip) {
+        chip.addEventListener('click', function () {
+          var text = chip.getAttribute('data-suggestion');
+          if (text) applyAssistantUpdate(text);
+        });
+      });
+
+      var quickResolve = document.getElementById('btn-quick-resolve-equity');
+      var equityResolvePanel = document.getElementById('equity-resolve-panel');
+      var cancelEquityBtn = document.getElementById('btn-cancel-equity');
+      var confirmEquityBtn = document.getElementById('btn-confirm-equity');
+
+      if (quickResolve && equityResolvePanel) {
+        quickResolve.addEventListener('click', function () {
+          var isHidden = equityResolvePanel.hidden;
+          equityResolvePanel.hidden = !isHidden;
+          quickResolve.setAttribute('aria-expanded', String(isHidden));
+        });
+      }
+
+      if (cancelEquityBtn && equityResolvePanel && quickResolve) {
+        cancelEquityBtn.addEventListener('click', function () {
+          equityResolvePanel.hidden = true;
+          quickResolve.setAttribute('aria-expanded', 'false');
+        });
+      }
+
+      if (confirmEquityBtn) {
+        confirmEquityBtn.addEventListener('click', function () {
+          var grant = document.getElementById('equity-grant-input').value.trim() || '18,000 Incentive Stock Options';
+          var schedule = document.getElementById('equity-schedule-select').value;
+          var clause = 'The grant covers ' + grant + ' with ' + schedule + '.';
+          applyAssistantUpdate('Set equity grant to ' + grant + ' (' + schedule + ').', clause);
+        });
+      }
+
+      composerForm.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var val = composerInput.value.trim();
+        if (!val) return;
+        composerInput.value = '';
+        applyAssistantUpdate(val);
+      });
+
+      composerInput.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' && !e.shiftKey) {
+          e.preventDefault();
+          composerForm.dispatchEvent(new Event('submit'));
+        }
+      });
+    })();
+  </script>
+
+
+</body></html>

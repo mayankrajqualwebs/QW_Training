@@ -1,0 +1,1772 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Document Completion Studio — Template Studio</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'success': '#2E6B45',
+        'on-success': '#FFFFFF',
+        'success-container': '#E6F2EA',
+        'on-success-container': '#1B432A',
+        'warning': '#9A5328',
+        'on-warning': '#FFFFFF',
+        'warning-container': '#FAF0E6',
+        'on-warning-container': '#6C3718',
+        'highlight-diff': '#F3EFE4',
+        'on-highlight-diff': '#242522',
+        'highlight-insert': '#E9F0EA',
+        'on-highlight-insert': '#1E3525',
+        'light-primary': '#526B58',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#3A5341',
+        'light-on-primary-container': '#E6F0E8',
+        'light-secondary': '#576158',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#D8E3D7',
+        'light-on-secondary-container': '#29332B',
+        'light-tertiary': '#9A5328',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#FAF0E6',
+        'light-on-tertiary-container': '#6C3718',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#F6F5F1',
+        'light-on-background': '#242522',
+        'light-surface': '#F6F5F1',
+        'light-surface-dim': '#DCDAD1',
+        'light-surface-bright': '#FFFDFC',
+        'light-surface-container-lowest': '#FFFDFC',
+        'light-surface-container-low': '#FBFAF7',
+        'light-surface-container': '#EFECE4',
+        'light-surface-container-high': '#E8E5DC',
+        'light-surface-container-highest': '#E5E2DA',
+        'light-on-surface': '#242522',
+        'light-surface-variant': '#E5E2DA',
+        'light-on-surface-variant': '#5D5C56',
+        'light-outline': '#73726B',
+        'light-outline-variant': '#E5E2DA',
+        'light-inverse-surface': '#242522',
+        'light-inverse-on-surface': '#F6F5F1',
+        'light-inverse-primary': '#B2CDB6',
+        'light-shadow': '#000000',
+        'light-scrim': '#000000',
+        'dark-primary': '#B2CDB6',
+        'dark-on-primary': '#1E3525',
+        'dark-primary-container': '#526B58',
+        'dark-on-primary-container': '#CEEAD3',
+        'dark-secondary': '#BFC9BE',
+        'dark-on-secondary': '#29332B',
+        'dark-secondary-container': '#424B43',
+        'dark-on-secondary-container': '#B1BBB0',
+        'dark-tertiary': '#EABBC0',
+        'dark-on-tertiary': '#46282C',
+        'dark-tertiary-container': '#815B60',
+        'dark-on-tertiary-container': '#FFDADE',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#13140F',
+        'dark-on-background': '#E5E2DA',
+        'dark-surface': '#13140F',
+        'dark-surface-dim': '#13140F',
+        'dark-surface-bright': '#3A3934',
+        'dark-surface-container-lowest': '#0E0E0A',
+        'dark-surface-container-low': '#1C1C17',
+        'dark-surface-container': '#20201B',
+        'dark-surface-container-high': '#2A2A25',
+        'dark-surface-container-highest': '#35352F',
+        'dark-on-surface': '#E5E2DA',
+        'dark-surface-variant': '#424843',
+        'dark-on-surface-variant': '#C2C8C1',
+        'dark-outline': '#8C928C',
+        'dark-outline-variant': '#424843',
+        'dark-inverse-surface': '#E5E2DA',
+        'dark-inverse-on-surface': '#31312B',
+        'dark-inverse-primary': '#4B6451',
+        'dark-shadow': '#000000',
+        'dark-scrim': '#000000',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '6px',
+        'md': '8px',
+        'lg': '12px',
+        'xl': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '48px',
+      },
+      fontFamily: {
+        'display': ['"Newsreader"', 'sans-serif'],
+        'headline': ['"Newsreader"', 'sans-serif'],
+        'body': ['"IBM Plex Sans"', 'sans-serif'],
+        'title': ['"IBM Plex Sans"', 'sans-serif'],
+        'label': ['"IBM Plex Sans"', 'sans-serif'],
+        'mono': ['"IBM Plex Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '500' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '500' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.25px', fontWeight: '500' }],
+        'headline-md': ['18px', { lineHeight: '24px', letterSpacing: '-0.15px', fontWeight: '500' }],
+        'doc-body': ['15px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'title-md': ['14px', { lineHeight: '20px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['13.5px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '17px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.15px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+  <style>
+    [hidden] { display: none !important; }
+    .paper-sheet {
+      box-shadow: 0 1px 2px rgba(36, 37, 34, 0.04), 0 6px 20px rgba(36, 37, 34, 0.03);
+    }
+    .thin-scroll::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .thin-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .thin-scroll::-webkit-scrollbar-thumb {
+      background: #DCDAD1;
+      border-radius: 9999px;
+    }
+    .doc-token {
+      transition: background-color 150ms ease, box-shadow 150ms ease, border-color 150ms ease;
+    }
+    .doc-token-active {
+      box-shadow: 0 0 0 2px #526B58;
+    }
+  </style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased selection:bg-highlight-insert selection:text-on-highlight-insert">
+
+  <div class="min-h-[1024px] grid grid-cols-1 lg:grid-cols-[220px_1fr] items-stretch bg-light-surface" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- 1. PERSISTENT LEFT NAVIGATION SIDEBAR (~220px) -->
+    <aside id="left-sidebar" aria-label="Primary navigation" class="hidden lg:flex flex-col justify-between min-h-[1024px] bg-light-surface-container-low border-r border-light-outline-variant p-gutter-md gap-gutter-lg" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div class="flex flex-col gap-gutter-lg">
+        <!-- Brand Logo & Name -->
+        <div class="flex items-center gap-gutter-sm px-gutter-xs pt-gutter-xs">
+          <div class="w-6 h-6 rounded-sm bg-light-primary flex items-center justify-center shrink-0" aria-hidden="true">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"></path>
+              <polyline points="14 2 14 8 20 8"></polyline>
+              <line x1="8" x2="14" y1="13" y2="13"></line>
+              <line x1="8" x2="12" y1="17" y2="17"></line>
+            </svg>
+          </div>
+          <div class="flex flex-col min-w-0">
+            <span class="font-title text-title-sm text-light-on-surface leading-tight" data-design-text-token="title-sm">Document Studio</span>
+            <span class="font-label text-label-sm text-light-on-surface-variant" data-design-text-token="label-sm">Completion Workspace</span>
+          </div>
+        </div>
+
+        <!-- New Artifact CTA -->
+        <button id="sidebar-new-artifact" data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="w-full inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-gutter-sm rounded bg-light-primary text-light-on-primary hover:bg-light-primary-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary transition-colors duration-state-change cursor-pointer">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"></path><path d="M12 5v14"></path></svg>
+          <span class="font-label text-label-lg" data-design-text-token="label-lg">New artifact</span>
+        </button>
+
+        <!-- Workspace Navigation -->
+        <nav aria-label="Workspace sections" class="flex flex-col gap-0.5">
+          <a href="#workspace" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-light-on-surface-variant hover:bg-light-surface-container hover:text-light-on-surface font-label text-label-lg transition-colors duration-state-change">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"></path><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"></path></svg>
+            <span data-design-text-token="label-lg">Workspace</span>
+          </a>
+          <a href="#templates" id="nav-templates" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded bg-light-surface-container text-light-primary font-label text-label-lg transition-colors duration-state-change" aria-current="page">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="7" height="7" x="3" y="3" rx="1"></rect><rect width="7" height="7" x="14" y="3" rx="1"></rect><rect width="7" height="7" x="14" y="14" rx="1"></rect><rect width="7" height="7" x="3" y="14" rx="1"></rect></svg>
+            <span data-design-text-token="label-lg">Templates</span>
+          </a>
+          <a href="#history" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-light-on-surface-variant hover:bg-light-surface-container hover:text-light-on-surface font-label text-label-lg transition-colors duration-state-change">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+            <span data-design-text-token="label-lg">History</span>
+          </a>
+          <a href="#settings" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-light-on-surface-variant hover:bg-light-surface-container hover:text-light-on-surface font-label text-label-lg transition-colors duration-state-change">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+            <span data-design-text-token="label-lg">Settings</span>
+          </a>
+        </nav>
+
+        <!-- Recent Documents -->
+        <div class="flex flex-col gap-gutter-xs pt-gutter-md border-t border-light-outline-variant">
+          <span class="px-gutter-sm font-label text-label-sm text-light-on-surface-variant" data-design-text-token="label-sm">Recent documents</span>
+          <ul class="flex flex-col gap-0.5">
+            <li>
+              <a href="#doc-1" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-light-on-surface-variant hover:bg-light-surface-container hover:text-light-on-surface transition-colors duration-state-change">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="shrink-0" aria-hidden="true"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
+                <span class="font-body text-body-sm truncate" data-design-text-token="body-sm">Employee Onboarding Agreement — Maya Lin</span>
+              </a>
+            </li>
+            <li>
+              <a href="#doc-2" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-light-on-surface-variant hover:bg-light-surface-container hover:text-light-on-surface transition-colors duration-state-change">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="shrink-0" aria-hidden="true"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
+                <span class="font-body text-body-sm truncate" data-design-text-token="body-sm">NDA — Meridian Labs</span>
+              </a>
+            </li>
+            <li>
+              <a href="#doc-3" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-light-on-surface-variant hover:bg-light-surface-container hover:text-light-on-surface transition-colors duration-state-change">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="shrink-0" aria-hidden="true"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
+                <span class="font-body text-body-sm truncate" data-design-text-token="body-sm">Q1 Equity Grant Notice</span>
+              </a>
+            </li>
+            <li>
+              <a href="#doc-4" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-light-on-surface-variant hover:bg-light-surface-container hover:text-light-on-surface transition-colors duration-state-change">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="shrink-0" aria-hidden="true"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
+                <span class="font-body text-body-sm truncate" data-design-text-token="body-sm">Remote Stipend Policy</span>
+              </a>
+            </li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- User Profile at Bottom -->
+      <div class="pt-gutter-md border-t border-light-outline-variant">
+        <button type="button" class="w-full flex items-center gap-gutter-sm p-gutter-xs rounded hover:bg-light-surface-container transition-colors duration-state-change text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+          <div class="w-7 h-7 rounded-full bg-light-surface-container text-light-on-surface border border-light-outline-variant flex items-center justify-center shrink-0">
+            <span class="font-label text-label-sm" data-design-text-token="label-sm">EV</span>
+          </div>
+          <div class="flex flex-col min-w-0 flex-1">
+            <span class="font-label text-label-md text-light-on-surface truncate" data-design-text-token="label-md">Elena Vance</span>
+            <span class="font-body text-body-sm text-light-on-surface-variant truncate" data-design-text-token="body-sm">People Operations</span>
+          </div>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="text-light-on-surface-variant shrink-0" aria-hidden="true"><path d="m7 15 5 5 5-5"></path><path d="m7 9 5-5 5 5"></path></svg>
+        </button>
+      </div>
+    </aside>
+
+    <!-- 2. MAIN CONTENT AREA -->
+    <div class="flex flex-col min-w-0 bg-light-surface relative">
+
+      <!-- Top Breadcrumb Bar -->
+      <header class="sticky top-0 z-20 bg-light-surface-container-low border-b border-light-outline-variant px-gutter-xl py-gutter-sm flex items-center justify-between gap-gutter-md">
+        <div class="flex items-center gap-gutter-md min-w-0">
+          <button type="button" id="mobile-nav-toggle" aria-label="Toggle workspace navigation" class="lg:hidden h-7 w-7 inline-flex items-center justify-center rounded text-light-on-surface-variant hover:bg-light-surface-container cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" x2="20" y1="12" y2="12"></line><line x1="4" x2="20" y1="6" y2="6"></line><line x1="4" x2="20" y1="18" y2="18"></line></svg>
+          </button>
+
+          <!-- State 01 Breadcrumb -->
+          <nav id="breadcrumb-library" aria-label="Breadcrumb" class="flex items-center gap-gutter-xs">
+            <a href="#workspace" class="font-body text-body-sm text-light-on-surface-variant hover:text-light-on-surface" data-design-text-token="body-sm">Workspace</a>
+            <span class="font-body text-body-sm text-light-on-surface-variant" aria-hidden="true">/</span>
+            <span class="font-title text-title-sm text-light-on-surface" data-design-text-token="title-sm">Templates</span>
+          </nav>
+
+          <!-- State 02 Breadcrumb -->
+          <nav id="breadcrumb-editor" hidden aria-label="Breadcrumb" class="flex items-center gap-gutter-xs min-w-0">
+            <button type="button" id="breadcrumb-back-btn" class="font-body text-body-sm text-light-on-surface-variant hover:text-light-on-surface cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary rounded px-1">Templates</button>
+            <span class="font-body text-body-sm text-light-on-surface-variant" aria-hidden="true">/</span>
+            <span id="breadcrumb-template-name" class="font-title text-title-sm text-light-on-surface truncate" data-design-text-token="title-sm">Employee Onboarding Agreement</span>
+          </nav>
+        </div>
+
+        <div class="flex items-center gap-gutter-sm shrink-0">
+          <span class="font-body text-body-sm text-light-on-surface-variant hidden sm:inline" data-design-text-token="body-sm">Northstar Systems Inc. · People Operations</span>
+        </div>
+      </header>
+
+      <!-- Inline Toast Notification -->
+      <div id="studio-toast" hidden role="status" aria-live="polite" class="fixed bottom-6 right-6 z-40 px-gutter-md py-gutter-sm rounded bg-light-inverse-surface text-light-inverse-on-surface flex items-center gap-gutter-sm paper-sheet">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg>
+        <span id="studio-toast-text" class="font-label text-label-md" data-design-text-token="label-md">Template updated.</span>
+      </div>
+
+      <!-- ========================================================= -->
+      <!-- STATE 01: TEMPLATE LIBRARY                                -->
+      <!-- ========================================================= -->
+      <main id="state-library" class="flex-1 px-gutter-xl pt-gutter-xl pb-20 max-w-6xl w-full flex flex-col gap-gutter-xl">
+
+        <!-- Library Header -->
+        <div class="flex flex-wrap items-end justify-between gap-gutter-lg pb-gutter-lg border-b border-light-outline-variant">
+          <div class="flex flex-col gap-gutter-xs">
+            <h1 class="font-headline text-headline-lg text-light-on-surface" data-design-text-token="headline-lg">Template Studio</h1>
+            <p class="font-body text-body-md text-light-on-surface-variant" data-design-text-token="body-md">
+              Create and manage reusable document templates.
+            </p>
+          </div>
+
+          <button id="create-template-btn" data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-gutter-sm rounded bg-light-primary text-light-on-primary hover:bg-light-primary-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary transition-colors duration-state-change cursor-pointer">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"></path><path d="M12 5v14"></path></svg>
+            <span class="font-label text-label-lg" data-design-text-token="label-lg">Create Template</span>
+          </button>
+        </div>
+
+        <!-- Search & Filter Controls -->
+        <section aria-label="Filter templates" class="flex flex-col gap-gutter-md">
+          <div class="flex flex-wrap items-center justify-between gap-gutter-md">
+            <!-- Search Input -->
+            <div class="relative flex-1 min-w-[240px] max-w-sm">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="absolute left-3 top-1/2 -translate-y-1/2 text-light-on-surface-variant pointer-events-none" aria-hidden="true">
+                <circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path>
+              </svg>
+              <input id="library-search" type="search" placeholder="Search templates by name..." aria-label="Search templates by name" class="w-full pl-9 pr-3 py-1.5 rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface placeholder:text-light-on-surface-variant font-body text-body-md focus:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus:border-light-primary">
+            </div>
+
+            <!-- Format + Status Filters -->
+            <div class="flex flex-wrap items-center gap-gutter-sm">
+              <!-- Format Filter -->
+              <div class="inline-flex items-center rounded border border-light-outline-variant bg-light-surface-container-low p-0.5" role="group" aria-label="Filter by format">
+                <button type="button" data-format-filter="ALL" class="format-filter-btn px-2.5 py-1 rounded-sm font-label text-label-md bg-light-surface-container text-light-on-surface cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">All formats</button>
+                <button type="button" data-format-filter="DOCX" class="format-filter-btn px-2.5 py-1 rounded-sm font-label text-label-md text-light-on-surface-variant hover:text-light-on-surface cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">DOCX</button>
+                <button type="button" data-format-filter="PDF" class="format-filter-btn px-2.5 py-1 rounded-sm font-label text-label-md text-light-on-surface-variant hover:text-light-on-surface cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">PDF</button>
+              </div>
+
+              <!-- Status Filter -->
+              <div class="inline-flex items-center rounded border border-light-outline-variant bg-light-surface-container-low p-0.5" role="group" aria-label="Filter by status">
+                <button type="button" data-status-filter="ALL" class="status-filter-btn px-2.5 py-1 rounded-sm font-label text-label-md bg-light-surface-container text-light-on-surface cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">All</button>
+                <button type="button" data-status-filter="Draft" class="status-filter-btn px-2.5 py-1 rounded-sm font-label text-label-md text-light-on-surface-variant hover:text-light-on-surface cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">Draft</button>
+                <button type="button" data-status-filter="Published" class="status-filter-btn px-2.5 py-1 rounded-sm font-label text-label-md text-light-on-surface-variant hover:text-light-on-surface cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">Published</button>
+                <button type="button" data-status-filter="Archived" class="status-filter-btn px-2.5 py-1 rounded-sm font-label text-label-md text-light-on-surface-variant hover:text-light-on-surface cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">Archived</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between">
+            <span id="library-count" class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums" data-design-text-token="mono-sm">4 templates</span>
+            <button id="clear-filters-btn" hidden type="button" class="font-label text-label-md text-light-primary hover:underline cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary rounded px-1">
+              Reset filters
+            </button>
+          </div>
+
+          <!-- Template Library Table -->
+          <div id="library-table-wrap" class="bg-light-surface-container-lowest border border-light-outline-variant rounded overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="border-b border-light-outline-variant bg-light-surface-container-low">
+                    <th scope="col" class="py-2.5 px-gutter-md font-label text-label-sm text-light-on-surface-variant font-medium">Template name</th>
+                    <th scope="col" class="py-2.5 px-gutter-md font-label text-label-sm text-light-on-surface-variant font-medium">Format</th>
+                    <th scope="col" class="py-2.5 px-gutter-md font-label text-label-sm text-light-on-surface-variant font-medium">Fields detected</th>
+                    <th scope="col" class="py-2.5 px-gutter-md font-label text-label-sm text-light-on-surface-variant font-medium">Version</th>
+                    <th scope="col" class="py-2.5 px-gutter-md font-label text-label-sm text-light-on-surface-variant font-medium">Status</th>
+                    <th scope="col" class="py-2.5 px-gutter-md font-label text-label-sm text-light-on-surface-variant font-medium">Last modified</th>
+                    <th scope="col" class="py-2.5 px-gutter-md font-label text-label-sm text-light-on-surface-variant font-medium text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="library-tbody" class="divide-y divide-light-outline-variant">
+                  <!-- Populated by JS -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Thoughtful Empty State (shown when 0 templates match or library is empty) -->
+          <div id="library-empty-state" hidden class="bg-light-surface-container-lowest border border-light-outline-variant rounded px-gutter-xl py-12 flex flex-col items-center text-center gap-gutter-md">
+            <div class="w-10 h-10 rounded-full bg-light-surface-container flex items-center justify-center text-light-on-surface-variant" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
+            </div>
+            <div class="flex flex-col gap-1 max-w-md">
+              <h2 id="empty-state-title" class="font-title text-title-md text-light-on-surface">No templates match your filters</h2>
+              <p id="empty-state-desc" class="font-body text-body-md text-light-on-surface-variant">
+                Upload a DOCX or PDF agreement to automatically detect completion fields, configure validation rules, and publish it for your workspace.
+              </p>
+            </div>
+            <div class="flex items-center gap-gutter-sm pt-1">
+              <button id="empty-reset-btn" type="button" class="px-gutter-md py-gutter-sm rounded border border-light-outline-variant bg-light-surface-container-low text-light-on-surface hover:bg-light-surface-container font-label text-label-lg cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+                Clear filters
+              </button>
+              <button id="empty-create-btn" type="button" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded bg-light-primary text-light-on-primary hover:bg-light-primary-container font-label text-label-lg cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"></path><path d="M12 5v14"></path></svg>
+                <span>Create Template</span>
+              </button>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <!-- ========================================================= -->
+      <!-- STATE 02: TEMPLATE EDITOR                                 -->
+      <!-- ========================================================= -->
+      <div id="state-editor" hidden class="flex-1 flex flex-col min-w-0">
+
+        <!-- Editor Sub-Header (Single Back, Title, Format, Version/Status, Save Draft, Publish) -->
+        <div class="bg-light-surface-container-low border-b border-light-outline-variant px-gutter-xl py-gutter-md flex flex-wrap items-center justify-between gap-gutter-md">
+          <div class="flex flex-wrap items-center gap-gutter-md min-w-0">
+            <button id="back-to-templates-btn" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface hover:bg-light-surface-container font-label text-label-md transition-colors duration-state-change cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg>
+              <span>Back to Templates</span>
+            </button>
+
+            <div class="h-5 w-px bg-light-outline-variant hidden sm:block" aria-hidden="true"></div>
+
+            <div class="flex flex-wrap items-center gap-gutter-sm min-w-0">
+              <h1 id="editor-template-title" class="font-headline text-headline-md text-light-on-surface truncate" data-design-text-token="headline-md">Employee Onboarding Agreement</h1>
+              <span id="editor-format-badge" class="inline-flex items-center px-2 py-0.5 rounded-sm bg-light-surface-container border border-light-outline-variant font-mono text-mono-sm text-light-on-surface-variant">DOCX</span>
+              <span id="editor-status-badge" class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-sm bg-success-container text-on-success-container font-label text-label-sm">
+                <span class="w-1.5 h-1.5 rounded-full bg-success" aria-hidden="true"></span>
+                <span>v1.2 · Published</span>
+              </span>
+              <span id="editor-draft-notice" hidden class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-sm bg-warning-container text-on-warning-container font-label text-label-sm">
+                Editing separate Draft (v1.3) — Published v1.2 unchanged
+              </span>
+            </div>
+          </div>
+
+          <div id="editor-header-actions" class="flex items-center gap-gutter-sm shrink-0">
+            <span id="editor-dirty-indicator" class="font-body text-body-sm text-light-on-surface-variant mr-1">Saved</span>
+            <button id="save-draft-btn" type="button" class="px-gutter-md py-1.5 rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface hover:bg-light-surface-container font-label text-label-lg transition-colors duration-state-change cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+              Save Draft
+            </button>
+            <button id="publish-template-btn" type="button" class="px-gutter-md py-1.5 rounded bg-light-primary text-light-on-primary hover:bg-light-primary-container font-label text-label-lg transition-colors duration-state-change cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+              Publish
+            </button>
+          </div>
+        </div>
+
+        <!-- CREATE TEMPLATE UPLOAD MODE (inside State 02 when Create Template is clicked) -->
+        <section id="editor-upload-view" hidden class="flex-1 px-gutter-xl py-12 flex items-center justify-center">
+          <div class="w-full max-w-2xl bg-light-surface-container-lowest border border-light-outline-variant rounded p-gutter-xl flex flex-col gap-gutter-lg paper-sheet">
+            <div class="flex flex-col gap-1">
+              <h2 class="font-headline text-headline-md text-light-on-surface">Upload a source document</h2>
+              <p class="font-body text-body-md text-light-on-surface-variant">
+                Upload a DOCX or PDF file to detect placeholders, form fields, and structured clauses. You will review and configure every field before publishing.
+              </p>
+            </div>
+
+            <!-- Dropzone -->
+            <div id="upload-dropzone" tabindex="0" role="button" aria-label="Upload DOCX or PDF template file" class="border border-dashed border-light-outline bg-light-surface-container-low hover:bg-light-surface-container/60 rounded p-8 flex flex-col items-center text-center gap-gutter-md transition-colors duration-state-change cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+              <input id="upload-file-input" type="file" accept=".docx,.pdf" class="sr-only">
+              <div class="w-10 h-10 rounded-full bg-light-surface-container flex items-center justify-center text-light-primary" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" x2="12" y1="3" y2="15"></line></svg>
+              </div>
+              <div class="flex flex-col gap-1">
+                <span class="font-title text-title-sm text-light-on-surface">Drop your DOCX or PDF file here, or click to browse</span>
+                <span class="font-body text-body-sm text-light-on-surface-variant">Accepted formats: .docx, .pdf · Maximum file size: 25 MB</span>
+              </div>
+              <button id="browse-file-btn" type="button" class="px-gutter-md py-1.5 rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface hover:bg-light-surface-container font-label text-label-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+                Browse files
+              </button>
+            </div>
+
+            <!-- Quick Sample Files for Immediate Testing -->
+            <div class="pt-gutter-md border-t border-light-outline-variant flex flex-col gap-gutter-sm">
+              <span class="font-label text-label-sm text-light-on-surface-variant">Or start with a sample source file</span>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm">
+                <button type="button" data-sample-upload="docx" class="flex items-center justify-between gap-2 px-3 py-2 rounded border border-light-outline-variant bg-light-surface-container-low hover:bg-light-surface-container text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+                  <div class="flex flex-col min-w-0">
+                    <span class="font-label text-label-md text-light-on-surface truncate">Contractor_Agreement.docx</span>
+                    <span class="font-body text-body-sm text-light-on-surface-variant">DOCX · 8 placeholders detected</span>
+                  </div>
+                  <span class="font-mono text-mono-sm text-light-primary shrink-0">Use</span>
+                </button>
+                <button type="button" data-sample-upload="pdf" class="flex items-center justify-between gap-2 px-3 py-2 rounded border border-light-outline-variant bg-light-surface-container-low hover:bg-light-surface-container text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+                  <div class="flex flex-col min-w-0">
+                    <span class="font-label text-label-md text-light-on-surface truncate">Vendor_Security_Addendum.pdf</span>
+                    <span class="font-body text-body-sm text-light-on-surface-variant">PDF · 7 form fields detected</span>
+                  </div>
+                  <span class="font-mono text-mono-sm text-light-primary shrink-0">Use</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- SPLIT-PANE EDITOR VIEW (~38% Left Field Configuration / ~62% Right Live Document Preview) -->
+        <div id="editor-split-view" class="flex-1 grid grid-cols-1 lg:grid-cols-[38%_62%] items-stretch min-h-0">
+
+          <!-- LEFT PANEL: FIELD CONFIGURATION (~38%) -->
+          <aside aria-label="Field configuration" class="bg-light-surface-container-low border-r border-light-outline-variant flex flex-col min-w-0">
+
+            <!-- A. Template Information -->
+            <section aria-labelledby="info-heading" class="p-gutter-lg border-b border-light-outline-variant flex flex-col gap-gutter-sm">
+              <div class="flex items-center justify-between">
+                <h2 id="info-heading" class="font-title text-title-sm text-light-on-surface">Template information</h2>
+                <span id="editor-source-file" class="font-mono text-mono-sm text-light-on-surface-variant truncate max-w-[200px]">onboarding-agreement.docx</span>
+              </div>
+              <div class="flex flex-col gap-gutter-xs">
+                <label for="meta-name" class="sr-only">Template name</label>
+                <input id="meta-name" type="text" value="Employee Onboarding Agreement" class="w-full px-2.5 py-1.5 rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-body-md focus:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus:border-light-primary">
+                <label for="meta-desc" class="sr-only">Template description</label>
+                <input id="meta-desc" type="text" value="Standard full-time employment offer and onboarding terms." class="w-full px-2.5 py-1.5 rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface-variant font-body text-body-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus:border-light-primary">
+              </div>
+            </section>
+
+            <!-- B. Field Discovery Summary -->
+            <section aria-label="Field discovery summary" class="px-gutter-lg py-gutter-md border-b border-light-outline-variant bg-light-surface-container-lowest grid grid-cols-4 gap-2">
+              <div class="flex flex-col">
+                <span class="font-label text-label-sm text-light-on-surface-variant">Detected</span>
+                <span id="stat-total" class="font-mono text-title-sm text-light-on-surface tabular-nums">14</span>
+              </div>
+              <div class="flex flex-col">
+                <span class="font-label text-label-sm text-light-on-surface-variant">Verified</span>
+                <span id="stat-verified" class="font-mono text-title-sm text-success tabular-nums">11</span>
+              </div>
+              <div class="flex flex-col">
+                <span class="font-label text-label-sm text-light-on-surface-variant">Review</span>
+                <span id="stat-review" class="font-mono text-title-sm text-warning tabular-nums">2</span>
+              </div>
+              <div class="flex flex-col">
+                <span class="font-label text-label-sm text-light-on-surface-variant">Manual</span>
+                <span id="stat-manual" class="font-mono text-title-sm text-light-on-surface tabular-nums">1</span>
+              </div>
+            </section>
+
+            <!-- C. Searchable, Scrollable Field List -->
+            <section aria-label="Detected fields" class="p-gutter-lg border-b border-light-outline-variant flex flex-col gap-gutter-sm">
+              <div class="flex items-center justify-between gap-gutter-sm">
+                <h2 class="font-title text-title-sm text-light-on-surface">Fields</h2>
+                <button id="add-field-btn" type="button" class="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface hover:bg-light-surface-container font-label text-label-sm cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"></path><path d="M12 5v14"></path></svg>
+                  <span>Add Field</span>
+                </button>
+              </div>
+
+              <div class="relative">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="absolute left-2.5 top-1/2 -translate-y-1/2 text-light-on-surface-variant pointer-events-none" aria-hidden="true">
+                  <circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path>
+                </svg>
+                <input id="field-search-input" type="search" placeholder="Filter fields..." aria-label="Filter template fields" class="w-full pl-8 pr-2.5 py-1.5 rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface placeholder:text-light-on-surface-variant font-body text-body-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus:border-light-primary">
+              </div>
+
+              <ul id="field-list" class="max-h-[240px] overflow-y-auto thin-scroll flex flex-col gap-1 pr-1" role="listbox" aria-label="Template fields">
+                <!-- Populated by JS -->
+              </ul>
+            </section>
+
+            <!-- D. Selected Field Configuration -->
+            <section aria-labelledby="selected-field-heading" class="p-gutter-lg flex flex-col gap-gutter-md flex-1">
+              <div class="flex items-center justify-between gap-2">
+                <h2 id="selected-field-heading" class="font-title text-title-sm text-light-on-surface">Selected field configuration</h2>
+                <span id="selected-field-status-pill" class="px-2 py-0.5 rounded-sm bg-success-container text-on-success-container font-label text-label-sm">Verified</span>
+              </div>
+
+              <form id="field-config-form" class="flex flex-col gap-gutter-sm">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm">
+                  <div class="flex flex-col gap-1">
+                    <label for="cfg-field-name" class="font-label text-label-sm text-light-on-surface-variant">Field name</label>
+                    <input id="cfg-field-name" type="text" class="px-2.5 py-1.5 rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-body-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus:border-light-primary">
+                  </div>
+                  <div class="flex flex-col gap-1">
+                    <label for="cfg-field-type" class="font-label text-label-sm text-light-on-surface-variant">Field type</label>
+                    <select id="cfg-field-type" class="px-2.5 py-1.5 rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-body-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus:border-light-primary">
+                      <option value="Text">Text</option>
+                      <option value="Email">Email</option>
+                      <option value="Number">Number</option>
+                      <option value="Date">Date</option>
+                      <option value="Boolean">Boolean</option>
+                      <option value="Select">Select</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm">
+                  <div class="flex flex-col gap-1">
+                    <label for="cfg-field-default" class="font-label text-label-sm text-light-on-surface-variant">Default value</label>
+                    <input id="cfg-field-default" type="text" placeholder="Optional default" class="px-2.5 py-1.5 rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-body-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus:border-light-primary">
+                  </div>
+                  <div class="flex flex-col gap-1">
+                    <label for="cfg-field-validation" class="font-label text-label-sm text-light-on-surface-variant">Validation rule</label>
+                    <input id="cfg-field-validation" type="text" placeholder="e.g. Work email, &gt; 0" class="px-2.5 py-1.5 rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-body-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus:border-light-primary">
+                  </div>
+                </div>
+
+                <div id="cfg-select-options-wrap" hidden class="flex flex-col gap-1">
+                  <label for="cfg-field-options" class="font-label text-label-sm text-light-on-surface-variant">Select options (comma-separated)</label>
+                  <input id="cfg-field-options" type="text" placeholder="Full-Time, Part-Time, Contractor" class="px-2.5 py-1.5 rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-body-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus:border-light-primary">
+                </div>
+
+                <div class="flex flex-col gap-1">
+                  <label for="cfg-field-help" class="font-label text-label-sm text-light-on-surface-variant">Help text</label>
+                  <input id="cfg-field-help" type="text" placeholder="Guidance shown to the completion engine and user" class="px-2.5 py-1.5 rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-body-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus:border-light-primary">
+                </div>
+
+                <div class="flex items-center justify-between pt-1">
+                  <label class="inline-flex items-center gap-2 cursor-pointer">
+                    <input id="cfg-field-required" type="checkbox" class="rounded border-light-outline text-light-primary focus:ring-light-primary">
+                    <span class="font-label text-label-md text-light-on-surface">Required field</span>
+                  </label>
+
+                  <button id="verify-field-btn" hidden type="button" class="font-label text-label-sm text-light-primary hover:underline cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary rounded px-1">
+                    Mark as verified
+                  </button>
+                </div>
+
+                <div class="flex items-center justify-between gap-gutter-sm pt-gutter-sm border-t border-light-outline-variant">
+                  <button id="remove-field-btn" type="button" class="px-3 py-1.5 rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-error hover:bg-light-error-container hover:text-light-on-error-container font-label text-label-md transition-colors duration-state-change cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+                    Remove Field
+                  </button>
+                  <button id="save-field-btn" type="submit" class="px-3.5 py-1.5 rounded bg-light-primary text-light-on-primary hover:bg-light-primary-container font-label text-label-md transition-colors duration-state-change cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+                    Save Field
+                  </button>
+                </div>
+              </form>
+            </section>
+          </aside>
+
+          <!-- RIGHT PANEL: LIVE DOCUMENT PREVIEW (~62%) -->
+          <section aria-label="Live document preview" class="bg-light-surface-container/50 flex flex-col min-w-0">
+
+            <!-- Preview Toolbar -->
+            <div class="bg-light-surface-container-low border-b border-light-outline-variant px-gutter-lg py-2 flex flex-wrap items-center justify-between gap-gutter-sm">
+              <div class="flex items-center gap-gutter-md">
+                <span id="preview-mode-label" class="font-label text-label-sm text-light-on-surface-variant">DOCX Flow Preview</span>
+
+                <!-- Legend -->
+                <div class="hidden xl:flex items-center gap-3 text-label-sm font-label">
+                  <span class="inline-flex items-center gap-1 text-on-highlight-insert">
+                    <span class="w-2 h-2 rounded-full bg-light-primary" aria-hidden="true"></span>
+                    Verified
+                  </span>
+                  <span class="inline-flex items-center gap-1 text-on-warning-container">
+                    <span class="w-2 h-2 rounded-full bg-warning" aria-hidden="true"></span>
+                    Review
+                  </span>
+                  <span class="inline-flex items-center gap-1 text-light-on-surface-variant">
+                    <span class="w-2 h-2 rounded-full bg-light-on-surface-variant" aria-hidden="true"></span>
+                    Manual
+                  </span>
+                </div>
+              </div>
+
+              <div class="flex items-center gap-gutter-sm">
+                <!-- Page Navigation -->
+                <div class="inline-flex items-center gap-1 rounded border border-light-outline-variant bg-light-surface-container-lowest px-1.5 py-0.5">
+                  <button id="page-prev-btn" type="button" aria-label="Previous page" class="p-1 rounded hover:bg-light-surface-container text-light-on-surface-variant cursor-pointer disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg>
+                  </button>
+                  <span id="page-indicator" class="font-mono text-mono-sm text-light-on-surface tabular-nums px-1">Page 1 of 2</span>
+                  <button id="page-next-btn" type="button" aria-label="Next page" class="p-1 rounded hover:bg-light-surface-container text-light-on-surface-variant cursor-pointer disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
+                  </button>
+                </div>
+
+                <!-- Zoom Controls -->
+                <div class="inline-flex items-center gap-1 rounded border border-light-outline-variant bg-light-surface-container-lowest px-1.5 py-0.5">
+                  <button id="zoom-out-btn" type="button" aria-label="Zoom out" class="p-1 rounded hover:bg-light-surface-container text-light-on-surface-variant cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"></path></svg>
+                  </button>
+                  <span id="zoom-label" class="font-mono text-mono-sm text-light-on-surface tabular-nums px-1">100%</span>
+                  <button id="zoom-in-btn" type="button" aria-label="Zoom in" class="p-1 rounded hover:bg-light-surface-container text-light-on-surface-variant cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"></path><path d="M12 5v14"></path></svg>
+                  </button>
+                  <button id="zoom-fit-btn" type="button" class="px-1.5 py-0.5 rounded hover:bg-light-surface-container font-label text-label-sm text-light-on-surface-variant cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+                    Fit
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Paper Viewport -->
+            <div id="preview-viewport" class="flex-1 overflow-auto thin-scroll p-gutter-xl flex justify-center items-start">
+              <div id="preview-paper-container" class="w-full max-w-[680px] transition-transform duration-150 origin-top">
+                <!-- Populated by JS -->
+              </div>
+            </div>
+          </section>
+
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- ARCHIVE CONFIRMATION DIALOG                               -->
+  <!-- ========================================================= -->
+  <div id="archive-modal" hidden role="dialog" aria-modal="true" aria-labelledby="archive-modal-title" class="fixed inset-0 z-50 bg-light-on-surface/30 flex items-center justify-center p-gutter-lg">
+    <div class="w-full max-w-md bg-light-surface-container-lowest border border-light-outline-variant rounded p-gutter-xl flex flex-col gap-gutter-md paper-sheet">
+      <div class="flex flex-col gap-1">
+        <h2 id="archive-modal-title" class="font-title text-title-md text-light-on-surface">Archive template?</h2>
+        <p class="font-body text-body-md text-light-on-surface-variant">
+          Archiving <strong id="archive-template-name" class="font-medium text-light-on-surface">Template</strong> removes it from the active template list for new artifacts. Existing documents created from this template are unaffected, and you can restore it anytime from the Archived filter.
+        </p>
+      </div>
+      <div class="flex items-center justify-end gap-gutter-sm pt-2">
+        <button id="archive-cancel-btn" type="button" class="px-gutter-md py-1.5 rounded border border-light-outline-variant bg-light-surface-container-low text-light-on-surface hover:bg-light-surface-container font-label text-label-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+          Cancel
+        </button>
+        <button id="archive-confirm-btn" type="button" class="px-gutter-md py-1.5 rounded bg-light-error-container text-light-on-error-container hover:opacity-90 font-label text-label-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+          Archive Template
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- UNSAVED CHANGES DIALOG                                    -->
+  <!-- ========================================================= -->
+  <div id="unsaved-modal" hidden role="dialog" aria-modal="true" aria-labelledby="unsaved-modal-title" class="fixed inset-0 z-50 bg-light-on-surface/30 flex items-center justify-center p-gutter-lg">
+    <div class="w-full max-w-md bg-light-surface-container-lowest border border-light-outline-variant rounded p-gutter-xl flex flex-col gap-gutter-md paper-sheet">
+      <div class="flex flex-col gap-1">
+        <h2 id="unsaved-modal-title" class="font-title text-title-md text-light-on-surface">Unsaved template changes</h2>
+        <p class="font-body text-body-md text-light-on-surface-variant">
+          You have unsaved field or metadata edits in this template draft. Would you like to save a draft before returning to the Template Library?
+        </p>
+      </div>
+      <div class="flex flex-wrap items-center justify-end gap-gutter-sm pt-2">
+        <button id="unsaved-discard-btn" type="button" class="px-3 py-1.5 rounded border border-light-outline-variant bg-light-surface-container-low text-light-error hover:bg-light-error-container hover:text-light-on-error-container font-label text-label-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+          Discard changes
+        </button>
+        <button id="unsaved-stay-btn" type="button" class="px-3 py-1.5 rounded border border-light-outline-variant bg-light-surface-container-low text-light-on-surface hover:bg-light-surface-container font-label text-label-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+          Keep editing
+        </button>
+        <button id="unsaved-save-btn" type="button" class="px-3.5 py-1.5 rounded bg-light-primary text-light-on-primary hover:bg-light-primary-container font-label text-label-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+          Save Draft &amp; Leave
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const INITIAL_TEMPLATES = [
+        {
+          id: 'tpl-onboarding',
+          name: 'Employee Onboarding Agreement',
+          description: 'Standard full-time employment offer and onboarding terms.',
+          format: 'DOCX',
+          sourceFile: 'employee-onboarding-agreement-v1.2.docx',
+          version: 'v1.2',
+          draftVersion: null,
+          status: 'Published',
+          lastModified: 'Dec 18, 2026',
+          fields: [
+            { id: 'f1', name: 'Employee Full Name', type: 'Text', required: true, status: 'verified', defaultValue: '', validation: 'Non-empty full legal name', options: '', helpText: 'Legal name as it appears on government ID.', page: 1 },
+            { id: 'f2', name: 'Email Address', type: 'Email', required: true, status: 'verified', defaultValue: '', validation: 'Valid personal or work email', options: '', helpText: 'Used for onboarding portal access.', page: 1 },
+            { id: 'f3', name: 'Department', type: 'Select', required: true, status: 'verified', defaultValue: 'Engineering', validation: 'Must match active org unit', options: 'Engineering, Product, Design, People Operations, Finance', helpText: 'Primary reporting department.', page: 1 },
+            { id: 'f4', name: 'Joining Date', type: 'Date', required: true, status: 'verified', defaultValue: '', validation: 'ISO date on or after Monday', options: '', helpText: 'First day of active employment.', page: 1 },
+            { id: 'f5', name: 'Employment Type', type: 'Select', required: true, status: 'verified', defaultValue: 'Full-Time', validation: 'Classification required', options: 'Full-Time, Part-Time, Fixed-Term', helpText: 'Exempt or non-exempt classification.', page: 1 },
+            { id: 'f6', name: 'Annual Salary', type: 'Number', required: true, status: 'review', defaultValue: '', validation: 'USD amount > 0', options: '', helpText: 'Gross annualized base compensation before deductions.', page: 1 },
+            { id: 'f7', name: 'Work Arrangement', type: 'Select', required: true, status: 'verified', defaultValue: 'Hybrid', validation: 'Select approved arrangement', options: 'Hybrid, Remote, On-site', helpText: 'Default weekly attendance expectation.', page: 1 },
+            { id: 'f8', name: 'Reporting Manager', type: 'Text', required: true, status: 'verified', defaultValue: '', validation: 'Active manager name', options: '', helpText: 'Direct supervisor for onboarding.', page: 1 },
+            { id: 'f9', name: 'Work Location', type: 'Text', required: true, status: 'verified', defaultValue: 'San Francisco, CA', validation: 'City and state', options: '', helpText: 'Primary tax and office jurisdiction.', page: 2 },
+            { id: 'f10', name: 'Probation Period', type: 'Number', required: false, status: 'review', defaultValue: '90', validation: 'Days between 0 and 180', options: '', helpText: 'Introductory review period in calendar days.', page: 2 },
+            { id: 'f11', name: 'Sign-on Bonus', type: 'Number', required: false, status: 'verified', defaultValue: '0', validation: 'USD >= 0', options: '', helpText: 'Optional one-time signing payment.', page: 2 },
+            { id: 'f12', name: 'Equipment Stipend', type: 'Number', required: false, status: 'manual', defaultValue: '1500', validation: 'USD <= 3000', options: '', helpText: 'Home office setup allowance.', page: 2 },
+            { id: 'f13', name: 'Offer Expiration Date', type: 'Date', required: true, status: 'verified', defaultValue: '', validation: 'Must be prior to Joining Date', options: '', helpText: 'Deadline for candidate signature.', page: 2 },
+            { id: 'f14', name: 'Authorized Signatory', type: 'Text', required: true, status: 'verified', defaultValue: 'Elena Vance', validation: 'Authorized HR representative', options: '', helpText: 'Company officer countersigning the agreement.', page: 2 }
+          ]
+        },
+        {
+          id: 'tpl-nda',
+          name: 'Non-Disclosure Agreement',
+          description: 'Mutual confidentiality agreement for external vendors and partners.',
+          format: 'DOCX',
+          sourceFile: 'mutual-nda-standard-v2.0.docx',
+          version: 'v2.0',
+          draftVersion: null,
+          status: 'Published',
+          lastModified: 'Dec 12, 2026',
+          fields: [
+            { id: 'n1', name: 'Counterparty Legal Name', type: 'Text', required: true, status: 'verified', defaultValue: '', validation: 'Registered entity name', options: '', helpText: 'Full legal name of the external organization.', page: 1 },
+            { id: 'n2', name: 'Effective Date', type: 'Date', required: true, status: 'verified', defaultValue: '', validation: 'ISO date', options: '', helpText: 'Date confidentiality obligations begin.', page: 1 },
+            { id: 'n3', name: 'Counterparty Address', type: 'Text', required: true, status: 'verified', defaultValue: '', validation: 'Full street address', options: '', helpText: 'Principal place of business.', page: 1 },
+            { id: 'n4', name: 'Permitted Purpose', type: 'Text', required: true, status: 'review', defaultValue: 'Evaluating a potential commercial partnership', validation: 'Min 10 characters', options: '', helpText: 'Scope of confidential information use.', page: 1 },
+            { id: 'n5', name: 'Term Length (Years)', type: 'Number', required: true, status: 'verified', defaultValue: '3', validation: '1 to 10 years', options: '', helpText: 'Duration of confidentiality obligations.', page: 1 },
+            { id: 'n6', name: 'Governing Law', type: 'Select', required: true, status: 'verified', defaultValue: 'California', validation: 'Approved jurisdiction', options: 'California, Delaware, New York', helpText: 'State law governing disputes.', page: 2 },
+            { id: 'n7', name: 'Notice Email', type: 'Email', required: true, status: 'verified', defaultValue: '', validation: 'Valid legal notice email', options: '', helpText: 'Primary email for formal notices.', page: 2 },
+            { id: 'n8', name: 'Counterparty Signatory', type: 'Text', required: true, status: 'verified', defaultValue: '', validation: 'Non-empty', options: '', helpText: 'Authorized officer signing for counterparty.', page: 2 },
+            { id: 'n9', name: 'Signatory Title', type: 'Text', required: true, status: 'manual', defaultValue: '', validation: 'Officer title', options: '', helpText: 'Title of counterparty signatory.', page: 2 }
+          ]
+        },
+        {
+          id: 'tpl-equity',
+          name: 'Equity Grant Notice',
+          description: 'Fixed-layout PDF notice for ISO and NSO option grants.',
+          format: 'PDF',
+          sourceFile: 'equity-grant-notice-2026.pdf',
+          version: 'v1.0',
+          draftVersion: null,
+          status: 'Published',
+          lastModified: 'Nov 29, 2026',
+          fields: [
+            { id: 'e1', name: 'Optionee Name', type: 'Text', required: true, status: 'verified', defaultValue: '', validation: 'Full legal name', options: '', helpText: 'Recipient of the stock option grant.', page: 1 },
+            { id: 'e2', name: 'Grant Number', type: 'Text', required: true, status: 'verified', defaultValue: 'EQ-2026-', validation: 'Pattern EQ-YYYY-NNN', options: '', helpText: 'Unique cap-table grant identifier.', page: 1 },
+            { id: 'e3', name: 'Option Type', type: 'Select', required: true, status: 'verified', defaultValue: 'ISO', validation: 'ISO or NSO', options: 'ISO, NSO', helpText: 'Tax classification under 2024 Equity Plan.', page: 1 },
+            { id: 'e4', name: 'Total Shares Granted', type: 'Number', required: true, status: 'verified', defaultValue: '', validation: 'Integer > 0', options: '', helpText: 'Total number of common shares subject to option.', page: 1 },
+            { id: 'e5', name: 'Exercise Price per Share', type: 'Number', required: true, status: 'review', defaultValue: '4.85', validation: '409A FMV >= 0.01', options: '', helpText: 'Fair market value on grant date.', page: 1 },
+            { id: 'e6', name: 'Grant Date', type: 'Date', required: true, status: 'verified', defaultValue: '', validation: 'Board approval date', options: '', helpText: 'Official board approval date.', page: 1 },
+            { id: 'e7', name: 'Vesting Commencement Date', type: 'Date', required: true, status: 'verified', defaultValue: '', validation: 'ISO date', options: '', helpText: 'Start date of vesting schedule.', page: 1 },
+            { id: 'e8', name: 'Vesting Schedule', type: 'Select', required: true, status: 'verified', defaultValue: '4-year / 1-year cliff', validation: 'Required', options: '4-year / 1-year cliff, 4-year monthly, Immediate', helpText: 'Standard vesting cadence.', page: 1 },
+            { id: 'e9', name: 'Expiration Date', type: 'Date', required: true, status: 'verified', defaultValue: '', validation: '10 years from Grant Date', options: '', helpText: 'Final date to exercise vested options.', page: 2 },
+            { id: 'e10', name: 'Early Exercise Permitted', type: 'Boolean', required: false, status: 'manual', defaultValue: 'false', validation: 'Boolean', options: '', helpText: 'Whether unvested shares may be exercised early.', page: 2 },
+            { id: 'e11', name: 'Board Resolution Ref', type: 'Text', required: true, status: 'verified', defaultValue: 'BR-2026-Q4', validation: 'Non-empty', options: '', helpText: 'Reference to board consent.', page: 2 },
+            { id: 'e12', name: 'Plan Administrator', type: 'Text', required: true, status: 'verified', defaultValue: 'Elena Vance', validation: 'Non-empty', options: '', helpText: 'Company officer issuing notice.', page: 2 }
+          ]
+        },
+        {
+          id: 'tpl-stipend',
+          name: 'Remote Stipend Policy',
+          description: 'Annual home-office equipment and connectivity reimbursement acknowledgment.',
+          format: 'DOCX',
+          sourceFile: 'remote-stipend-policy-draft.docx',
+          version: 'v0.3',
+          draftVersion: null,
+          status: 'Draft',
+          lastModified: 'Dec 21, 2026',
+          fields: [
+            { id: 'r1', name: 'Employee Full Name', type: 'Text', required: true, status: 'verified', defaultValue: '', validation: 'Non-empty', options: '', helpText: 'Employee acknowledging the policy.', page: 1 },
+            { id: 'r2', name: 'Email Address', type: 'Email', required: true, status: 'verified', defaultValue: '', validation: 'Work email', options: '', helpText: 'Company email address.', page: 1 },
+            { id: 'r3', name: 'Annual Stipend Cap', type: 'Number', required: true, status: 'review', defaultValue: '1200', validation: 'USD <= 2500', options: '', helpText: 'Maximum annual reimbursement amount.', page: 1 },
+            { id: 'r4', name: 'Effective Year', type: 'Number', required: true, status: 'verified', defaultValue: '2027', validation: '4-digit year', options: '', helpText: 'Calendar year covered.', page: 1 },
+            { id: 'r5', name: 'Eligible Categories', type: 'Text', required: false, status: 'manual', defaultValue: 'Ergonomic seating, monitor, high-speed internet', validation: 'Optional', options: '', helpText: 'Approved expense categories.', page: 1 },
+            { id: 'r6', name: 'Acknowledgment Date', type: 'Date', required: true, status: 'verified', defaultValue: '', validation: 'ISO date', options: '', helpText: 'Date employee signed acknowledgment.', page: 1 }
+          ]
+        }
+      ];
+
+      // Application State
+      const state = {
+        templates: JSON.parse(JSON.stringify(INITIAL_TEMPLATES)),
+        view: 'library', // 'library' | 'editor'
+        libraryFilters: {
+          search: '',
+          format: 'ALL',
+          status: 'ALL'
+        },
+        editor: {
+          mode: 'edit', // 'edit' | 'upload'
+          templateId: null,
+          workingCopy: null,
+          selectedFieldId: null,
+          dirty: false,
+          currentPage: 1,
+          zoom: 100
+        },
+        pendingArchiveId: null
+      };
+
+      // DOM References
+      const els = {
+        stateLibrary: document.getElementById('state-library'),
+        stateEditor: document.getElementById('state-editor'),
+        breadcrumbLibrary: document.getElementById('breadcrumb-library'),
+        breadcrumbEditor: document.getElementById('breadcrumb-editor'),
+        breadcrumbTemplateName: document.getElementById('breadcrumb-template-name'),
+        breadcrumbBackBtn: document.getElementById('breadcrumb-back-btn'),
+
+        librarySearch: document.getElementById('library-search'),
+        libraryCount: document.getElementById('library-count'),
+        clearFiltersBtn: document.getElementById('clear-filters-btn'),
+        libraryTableWrap: document.getElementById('library-table-wrap'),
+        libraryTbody: document.getElementById('library-tbody'),
+        libraryEmptyState: document.getElementById('library-empty-state'),
+        emptyStateTitle: document.getElementById('empty-state-title'),
+        emptyStateDesc: document.getElementById('empty-state-desc'),
+        emptyResetBtn: document.getElementById('empty-reset-btn'),
+        emptyCreateBtn: document.getElementById('empty-create-btn'),
+        createTemplateBtn: document.getElementById('create-template-btn'),
+
+        backToTemplatesBtn: document.getElementById('back-to-templates-btn'),
+        editorTemplateTitle: document.getElementById('editor-template-title'),
+        editorFormatBadge: document.getElementById('editor-format-badge'),
+        editorStatusBadge: document.getElementById('editor-status-badge'),
+        editorDraftNotice: document.getElementById('editor-draft-notice'),
+        editorHeaderActions: document.getElementById('editor-header-actions'),
+        editorDirtyIndicator: document.getElementById('editor-dirty-indicator'),
+        saveDraftBtn: document.getElementById('save-draft-btn'),
+        publishTemplateBtn: document.getElementById('publish-template-btn'),
+
+        editorUploadView: document.getElementById('editor-upload-view'),
+        editorSplitView: document.getElementById('editor-split-view'),
+        uploadDropzone: document.getElementById('upload-dropzone'),
+        uploadFileInput: document.getElementById('upload-file-input'),
+        browseFileBtn: document.getElementById('browse-file-btn'),
+
+        editorSourceFile: document.getElementById('editor-source-file'),
+        metaName: document.getElementById('meta-name'),
+        metaDesc: document.getElementById('meta-desc'),
+        statTotal: document.getElementById('stat-total'),
+        statVerified: document.getElementById('stat-verified'),
+        statReview: document.getElementById('stat-review'),
+        statManual: document.getElementById('stat-manual'),
+        fieldSearchInput: document.getElementById('field-search-input'),
+        addFieldBtn: document.getElementById('add-field-btn'),
+        fieldList: document.getElementById('field-list'),
+
+        selectedFieldStatusPill: document.getElementById('selected-field-status-pill'),
+        fieldConfigForm: document.getElementById('field-config-form'),
+        cfgFieldName: document.getElementById('cfg-field-name'),
+        cfgFieldType: document.getElementById('cfg-field-type'),
+        cfgFieldDefault: document.getElementById('cfg-field-default'),
+        cfgFieldValidation: document.getElementById('cfg-field-validation'),
+        cfgSelectOptionsWrap: document.getElementById('cfg-select-options-wrap'),
+        cfgFieldOptions: document.getElementById('cfg-field-options'),
+        cfgFieldHelp: document.getElementById('cfg-field-help'),
+        cfgFieldRequired: document.getElementById('cfg-field-required'),
+        verifyFieldBtn: document.getElementById('verify-field-btn'),
+        removeFieldBtn: document.getElementById('remove-field-btn'),
+
+        previewModeLabel: document.getElementById('preview-mode-label'),
+        pagePrevBtn: document.getElementById('page-prev-btn'),
+        pageNextBtn: document.getElementById('page-next-btn'),
+        pageIndicator: document.getElementById('page-indicator'),
+        zoomOutBtn: document.getElementById('zoom-out-btn'),
+        zoomInBtn: document.getElementById('zoom-in-btn'),
+        zoomFitBtn: document.getElementById('zoom-fit-btn'),
+        zoomLabel: document.getElementById('zoom-label'),
+        previewPaperContainer: document.getElementById('preview-paper-container'),
+
+        archiveModal: document.getElementById('archive-modal'),
+        archiveTemplateName: document.getElementById('archive-template-name'),
+        archiveCancelBtn: document.getElementById('archive-cancel-btn'),
+        archiveConfirmBtn: document.getElementById('archive-confirm-btn'),
+
+        unsavedModal: document.getElementById('unsaved-modal'),
+        unsavedDiscardBtn: document.getElementById('unsaved-discard-btn'),
+        unsavedStayBtn: document.getElementById('unsaved-stay-btn'),
+        unsavedSaveBtn: document.getElementById('unsaved-save-btn'),
+
+        toast: document.getElementById('studio-toast'),
+        toastText: document.getElementById('studio-toast-text')
+      };
+
+      let toastTimer = null;
+      function showToast(msg) {
+        els.toastText.textContent = msg;
+        els.toast.hidden = false;
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          els.toast.hidden = true;
+        }, 3200);
+      }
+
+      // ---------------------------------------------------------
+      // STATE 01: TEMPLATE LIBRARY RENDERING
+      // ---------------------------------------------------------
+      function getFilteredTemplates() {
+        const q = state.libraryFilters.search.trim().toLowerCase();
+        return state.templates.filter((tpl) => {
+          const matchesSearch = !q || tpl.name.toLowerCase().includes(q) || tpl.description.toLowerCase().includes(q);
+          const matchesFormat = state.libraryFilters.format === 'ALL' || tpl.format === state.libraryFilters.format;
+          const matchesStatus = state.libraryFilters.status === 'ALL'
+            ? tpl.status !== 'Archived'
+            : tpl.status === state.libraryFilters.status;
+          return matchesSearch && matchesFormat && matchesStatus;
+        });
+      }
+
+      function renderStatusBadge(status) {
+        if (status === 'Published') {
+          return '<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-sm bg-success-container text-on-success-container font-label text-label-sm"><span class="w-1.5 h-1.5 rounded-full bg-success" aria-hidden="true"></span>Published</span>';
+        }
+        if (status === 'Draft') {
+          return '<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-sm bg-warning-container text-on-warning-container font-label text-label-sm"><span class="w-1.5 h-1.5 rounded-full bg-warning" aria-hidden="true"></span>Draft</span>';
+        }
+        return '<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-sm bg-light-surface-container text-light-on-surface-variant font-label text-label-sm">Archived</span>';
+      }
+
+      function renderLibrary() {
+        const list = getFilteredTemplates();
+        const hasFilters = state.libraryFilters.search.trim() !== '' || state.libraryFilters.format !== 'ALL' || state.libraryFilters.status !== 'ALL';
+        els.clearFiltersBtn.hidden = !hasFilters;
+        els.libraryCount.textContent = `${list.length} ${list.length === 1 ? 'template' : 'templates'}`;
+
+        // Update active filter button styles
+        document.querySelectorAll('.format-filter-btn').forEach((btn) => {
+          const active = btn.dataset.formatFilter === state.libraryFilters.format;
+          btn.classList.toggle('bg-light-surface-container', active);
+          btn.classList.toggle('text-light-on-surface', active);
+          btn.classList.toggle('text-light-on-surface-variant', !active);
+        });
+        document.querySelectorAll('.status-filter-btn').forEach((btn) => {
+          const active = btn.dataset.statusFilter === state.libraryFilters.status;
+          btn.classList.toggle('bg-light-surface-container', active);
+          btn.classList.toggle('text-light-on-surface', active);
+          btn.classList.toggle('text-light-on-surface-variant', !active);
+        });
+
+        if (list.length === 0) {
+          els.libraryTableWrap.hidden = true;
+          els.libraryEmptyState.hidden = false;
+          const activeTemplatesCount = state.templates.filter((t) => t.status !== 'Archived').length;
+          if (activeTemplatesCount === 0 && !hasFilters) {
+            els.emptyStateTitle.textContent = 'No templates in your workspace yet';
+            els.emptyStateDesc.textContent = 'Upload a DOCX or PDF agreement to automatically detect completion fields, configure validation rules, and publish it for your team.';
+            els.emptyResetBtn.hidden = true;
+          } else {
+            els.emptyStateTitle.textContent = 'No templates match your current filters';
+            els.emptyStateDesc.textContent = 'Try clearing your search or status filter, or upload a new DOCX or PDF template to get started.';
+            els.emptyResetBtn.hidden = false;
+          }
+          return;
+        }
+
+        els.libraryTableWrap.hidden = false;
+        els.libraryEmptyState.hidden = true;
+
+        els.libraryTbody.innerHTML = list.map((tpl) => {
+          const archiveLabel = tpl.status === 'Archived' ? 'Restore' : 'Archive';
+          const versionText = tpl.draftVersion ? `${tpl.version} (+${tpl.draftVersion})` : tpl.version;
+          return `
+            <tr class="hover:bg-light-surface-container-low/70 transition-colors duration-state-change">
+              <td class="py-3 px-gutter-md">
+                <button type="button" data-action="open" data-id="${tpl.id}" class="text-left group cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary rounded">
+                  <div class="font-title text-title-sm text-light-on-surface group-hover:text-light-primary transition-colors">${escapeHtml(tpl.name)}</div>
+                  <div class="font-body text-body-sm text-light-on-surface-variant truncate max-w-xs">${escapeHtml(tpl.description)}</div>
+                </button>
+              </td>
+              <td class="py-3 px-gutter-md">
+                <span class="inline-flex items-center px-2 py-0.5 rounded-sm bg-light-surface-container border border-light-outline-variant font-mono text-mono-sm text-light-on-surface-variant">${tpl.format}</span>
+              </td>
+              <td class="py-3 px-gutter-md font-mono text-mono-sm text-light-on-surface tabular-nums">${tpl.fields.length} fields</td>
+              <td class="py-3 px-gutter-md font-mono text-mono-sm text-light-on-surface-variant tabular-nums">${escapeHtml(versionText)}</td>
+              <td class="py-3 px-gutter-md">${renderStatusBadge(tpl.status)}</td>
+              <td class="py-3 px-gutter-md font-body text-body-sm text-light-on-surface-variant whitespace-nowrap">${escapeHtml(tpl.lastModified)}</td>
+              <td class="py-3 px-gutter-md text-right whitespace-nowrap">
+                <div class="inline-flex items-center gap-2">
+                  <button type="button" data-action="open" data-id="${tpl.id}" class="px-2 py-1 rounded text-light-primary hover:bg-light-surface-container font-label text-label-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">Open</button>
+                  <button type="button" data-action="duplicate" data-id="${tpl.id}" class="px-2 py-1 rounded text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container font-label text-label-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">Duplicate</button>
+                  <button type="button" data-action="archive" data-id="${tpl.id}" class="px-2 py-1 rounded text-light-on-surface-variant hover:text-light-error hover:bg-light-error-container/50 font-label text-label-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">${archiveLabel}</button>
+                </div>
+              </td>
+            </tr>
+          `;
+        }).join('');
+      }
+
+      // ---------------------------------------------------------
+      // VIEW SWITCHING (STATE 01 <-> STATE 02)
+      // ---------------------------------------------------------
+      function switchToLibrary() {
+        state.view = 'library';
+        els.stateLibrary.hidden = false;
+        els.stateEditor.hidden = true;
+        els.breadcrumbLibrary.hidden = false;
+        els.breadcrumbEditor.hidden = true;
+        renderLibrary();
+      }
+
+      function openTemplateInEditor(templateId) {
+        const original = state.templates.find((t) => t.id === templateId);
+        if (!original) return;
+        state.view = 'editor';
+        state.editor.mode = 'edit';
+        state.editor.templateId = templateId;
+        state.editor.workingCopy = JSON.parse(JSON.stringify(original));
+        state.editor.selectedFieldId = original.fields[0] ? original.fields[0].id : null;
+        state.editor.dirty = false;
+        state.editor.currentPage = 1;
+        state.editor.zoom = 100;
+
+        els.stateLibrary.hidden = true;
+        els.stateEditor.hidden = false;
+        els.breadcrumbLibrary.hidden = true;
+        els.breadcrumbEditor.hidden = false;
+        els.editorUploadView.hidden = true;
+        els.editorSplitView.hidden = false;
+        els.editorHeaderActions.hidden = false;
+
+        renderEditor();
+      }
+
+      function openCreateUploadMode() {
+        state.view = 'editor';
+        state.editor.mode = 'upload';
+        state.editor.templateId = null;
+        state.editor.workingCopy = null;
+        state.editor.selectedFieldId = null;
+        state.editor.dirty = false;
+
+        els.stateLibrary.hidden = true;
+        els.stateEditor.hidden = false;
+        els.breadcrumbLibrary.hidden = true;
+        els.breadcrumbEditor.hidden = false;
+        els.breadcrumbTemplateName.textContent = 'New Template';
+        els.editorTemplateTitle.textContent = 'New Template';
+        els.editorFormatBadge.textContent = 'DOCX / PDF';
+        els.editorStatusBadge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-warning" aria-hidden="true"></span><span>Upload source</span>';
+        els.editorStatusBadge.className = 'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-sm bg-warning-container text-on-warning-container font-label text-label-sm';
+        els.editorDraftNotice.hidden = true;
+        els.editorHeaderActions.hidden = true;
+
+        els.editorUploadView.hidden = false;
+        els.editorSplitView.hidden = true;
+      }
+
+      function duplicateTemplate(templateId) {
+        const original = state.templates.find((t) => t.id === templateId);
+        if (!original) return;
+        const copy = JSON.parse(JSON.stringify(original));
+        copy.id = 'tpl-' + Date.now();
+        copy.name = `${original.name} — Copy`;
+        copy.version = 'v0.1';
+        copy.draftVersion = null;
+        copy.status = 'Draft';
+        copy.lastModified = 'Just now';
+        state.templates.unshift(copy);
+        showToast(`Created duplicate "${copy.name}".`);
+        openTemplateInEditor(copy.id);
+      }
+
+      // ---------------------------------------------------------
+      // STATE 02: TEMPLATE EDITOR RENDERING
+      // ---------------------------------------------------------
+      function bumpMinorVersion(ver) {
+        const match = /^v(\d+)\.(\d+)$/.exec(ver);
+        if (!match) return 'v1.1';
+        return `v${match[1]}.${parseInt(match[2], 10) + 1}`;
+      }
+
+      function markEditorDirty() {
+        if (!state.editor.workingCopy) return;
+        state.editor.dirty = true;
+        const wc = state.editor.workingCopy;
+        if (wc.status === 'Published' && !wc.draftVersion) {
+          wc.draftVersion = bumpMinorVersion(wc.version);
+        }
+        renderEditorHeader();
+      }
+
+      function renderEditorHeader() {
+        const wc = state.editor.workingCopy;
+        if (!wc) return;
+        els.breadcrumbTemplateName.textContent = wc.name;
+        els.editorTemplateTitle.textContent = wc.name;
+        els.editorFormatBadge.textContent = wc.format;
+
+        if (wc.status === 'Published' && !wc.draftVersion) {
+          els.editorStatusBadge.className = 'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-sm bg-success-container text-on-success-container font-label text-label-sm';
+          els.editorStatusBadge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-success" aria-hidden="true"></span><span>${escapeHtml(wc.version)} · Published</span>`;
+          els.editorDraftNotice.hidden = true;
+        } else if (wc.status === 'Published' && wc.draftVersion) {
+          els.editorStatusBadge.className = 'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-sm bg-warning-container text-on-warning-container font-label text-label-sm';
+          els.editorStatusBadge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-warning" aria-hidden="true"></span><span>${escapeHtml(wc.draftVersion)} · Draft</span>`;
+          els.editorDraftNotice.textContent = `Editing separate Draft (${wc.draftVersion}) — Published ${wc.version} unchanged`;
+          els.editorDraftNotice.hidden = false;
+        } else {
+          els.editorStatusBadge.className = 'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-sm bg-warning-container text-on-warning-container font-label text-label-sm';
+          els.editorStatusBadge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-warning" aria-hidden="true"></span><span>${escapeHtml(wc.version)} · ${escapeHtml(wc.status)}</span>`;
+          els.editorDraftNotice.hidden = true;
+        }
+
+        els.editorDirtyIndicator.textContent = state.editor.dirty ? 'Unsaved changes' : 'Saved';
+        els.editorDirtyIndicator.classList.toggle('text-warning', state.editor.dirty);
+        els.editorDirtyIndicator.classList.toggle('text-light-on-surface-variant', !state.editor.dirty);
+      }
+
+      function renderEditor() {
+        const wc = state.editor.workingCopy;
+        if (!wc) return;
+
+        renderEditorHeader();
+        els.editorSourceFile.textContent = wc.sourceFile;
+        els.metaName.value = wc.name;
+        els.metaDesc.value = wc.description;
+
+        // Stats
+        const total = wc.fields.length;
+        const verified = wc.fields.filter((f) => f.status === 'verified').length;
+        const review = wc.fields.filter((f) => f.status === 'review').length;
+        const manual = wc.fields.filter((f) => f.status === 'manual').length;
+        els.statTotal.textContent = total;
+        els.statVerified.textContent = verified;
+        els.statReview.textContent = review;
+        els.statManual.textContent = manual;
+
+        renderFieldList();
+        renderSelectedFieldForm();
+        renderDocumentPreview();
+      }
+
+      function renderFieldList() {
+        const wc = state.editor.workingCopy;
+        if (!wc) return;
+        const q = els.fieldSearchInput.value.trim().toLowerCase();
+        const filtered = wc.fields.filter((f) => !q || f.name.toLowerCase().includes(q) || f.type.toLowerCase().includes(q));
+
+        if (filtered.length === 0) {
+          els.fieldList.innerHTML = '<li class="py-4 text-center font-body text-body-sm text-light-on-surface-variant">No fields match your filter.</li>';
+          return;
+        }
+
+        els.fieldList.innerHTML = filtered.map((f) => {
+          const isSelected = f.id === state.editor.selectedFieldId;
+          let statusDot = 'bg-success';
+          let statusText = 'Verified';
+          if (f.status === 'review') {
+            statusDot = 'bg-warning';
+            statusText = 'Review';
+          } else if (f.status === 'manual') {
+            statusDot = 'bg-light-on-surface-variant';
+            statusText = 'Manual';
+          }
+
+          return `
+            <li>
+              <button
+                type="button"
+                role="option"
+                aria-selected="${isSelected}"
+                data-field-id="${f.id}"
+                class="w-full text-left px-2.5 py-2 rounded border transition-colors duration-state-change cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary ${
+                  isSelected
+                    ? 'bg-light-surface-container border-light-primary/40'
+                    : 'bg-light-surface-container-lowest border-light-outline-variant hover:bg-light-surface-container/60'
+                }"
+              >
+                <div class="flex items-center justify-between gap-2">
+                  <span class="font-label text-label-md text-light-on-surface truncate">${escapeHtml(f.name)}</span>
+                  <span class="font-mono text-mono-sm text-light-on-surface-variant shrink-0">${escapeHtml(f.type)}</span>
+                </div>
+                <div class="flex items-center justify-between gap-2 mt-0.5">
+                  <span class="font-body text-body-sm text-light-on-surface-variant">${f.required ? 'Required' : 'Optional'} · p.${f.page}</span>
+                  <span class="inline-flex items-center gap-1 font-label text-label-sm text-light-on-surface-variant">
+                    <span class="w-1.5 h-1.5 rounded-full ${statusDot}" aria-hidden="true"></span>
+                    ${statusText}
+                  </span>
+                </div>
+              </button>
+            </li>
+          `;
+        }).join('');
+      }
+
+      function renderSelectedFieldForm() {
+        const wc = state.editor.workingCopy;
+        const field = wc && wc.fields.find((f) => f.id === state.editor.selectedFieldId);
+        if (!field) {
+          els.fieldConfigForm.hidden = true;
+          return;
+        }
+        els.fieldConfigForm.hidden = false;
+        els.cfgFieldName.value = field.name;
+        els.cfgFieldType.value = field.type;
+        els.cfgFieldDefault.value = field.defaultValue || '';
+        els.cfgFieldValidation.value = field.validation || '';
+        els.cfgFieldOptions.value = field.options || '';
+        els.cfgFieldHelp.value = field.helpText || '';
+        els.cfgFieldRequired.checked = Boolean(field.required);
+        els.cfgSelectOptionsWrap.hidden = field.type !== 'Select';
+
+        if (field.status === 'verified') {
+          els.selectedFieldStatusPill.className = 'px-2 py-0.5 rounded-sm bg-success-container text-on-success-container font-label text-label-sm';
+          els.selectedFieldStatusPill.textContent = 'Verified';
+          els.verifyFieldBtn.hidden = true;
+        } else if (field.status === 'review') {
+          els.selectedFieldStatusPill.className = 'px-2 py-0.5 rounded-sm bg-warning-container text-on-warning-container font-label text-label-sm';
+          els.selectedFieldStatusPill.textContent = 'Needs review';
+          els.verifyFieldBtn.hidden = false;
+        } else {
+          els.selectedFieldStatusPill.className = 'px-2 py-0.5 rounded-sm bg-light-surface-container text-light-on-surface-variant font-label text-label-sm';
+          els.selectedFieldStatusPill.textContent = 'Manual';
+          els.verifyFieldBtn.hidden = false;
+        }
+      }
+
+      function tokenHtml(field) {
+        const isActive = field.id === state.editor.selectedFieldId;
+        let toneClass = 'bg-highlight-insert text-on-highlight-insert border-light-primary/30';
+        if (field.status === 'review') {
+          toneClass = 'bg-warning-container text-on-warning-container border-warning/40';
+        } else if (field.status === 'manual') {
+          toneClass = 'bg-highlight-diff text-on-highlight-diff border-light-outline';
+        }
+        const activeClass = isActive ? 'doc-token-active' : '';
+        return `<button type="button" data-preview-field-id="${field.id}" class="doc-token inline-flex items-center px-1.5 py-0.5 rounded-sm border font-mono text-mono-sm cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary ${toneClass} ${activeClass}">{{${escapeHtml(field.name)}}}</button>`;
+      }
+
+      function renderDocumentPreview() {
+        const wc = state.editor.workingCopy;
+        if (!wc) return;
+
+        const maxPage = Math.max(1, ...wc.fields.map((f) => f.page || 1));
+        if (state.editor.currentPage > maxPage) state.editor.currentPage = maxPage;
+
+        els.previewModeLabel.textContent = wc.format === 'PDF' ? 'PDF Fixed-Page Preview' : 'DOCX Flow Preview';
+        els.pageIndicator.textContent = `Page ${state.editor.currentPage} of ${maxPage}`;
+        els.pagePrevBtn.disabled = state.editor.currentPage <= 1;
+        els.pageNextBtn.disabled = state.editor.currentPage >= maxPage;
+        els.zoomLabel.textContent = `${state.editor.zoom}%`;
+        els.previewPaperContainer.style.transform = `scale(${state.editor.zoom / 100})`;
+
+        const pageFields = wc.fields.filter((f) => (f.page || 1) === state.editor.currentPage);
+        const byName = (idx) => pageFields[idx] ? tokenHtml(pageFields[idx]) : '';
+
+        if (wc.format === 'PDF') {
+          els.previewPaperContainer.innerHTML = `
+            <article class="bg-light-surface-container-lowest border border-light-outline-variant rounded-sm paper-sheet p-10 sm:p-12 flex flex-col gap-6">
+              <div class="flex items-start justify-between border-b-2 border-light-on-surface pb-4">
+                <div>
+                  <div class="font-mono text-mono-sm text-light-on-surface-variant uppercase tracking-wider">Northstar Systems Inc. · Fixed Form</div>
+                  <h2 class="font-headline text-headline-lg text-light-on-surface mt-1">${escapeHtml(wc.name)}</h2>
+                </div>
+                <span class="font-mono text-mono-sm text-light-on-surface-variant">Page ${state.editor.currentPage} / ${maxPage}</span>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                ${pageFields.map((f) => `
+                  <div class="border border-light-outline-variant rounded-sm p-3 bg-light-surface-container-low/50 flex flex-col gap-1.5">
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="font-label text-label-sm text-light-on-surface-variant">${escapeHtml(f.name)}</span>
+                      <span class="font-mono text-mono-sm text-light-on-surface-variant">${f.required ? 'REQ' : 'OPT'}</span>
+                    </div>
+                    <div>${tokenHtml(f)}</div>
+                  </div>
+                `).join('')}
+              </div>
+
+              <div class="pt-6 border-t border-light-outline-variant flex items-center justify-between font-body text-body-sm text-light-on-surface-variant">
+                <span>Document ID: ${escapeHtml(wc.sourceFile)}</span>
+                <span>${escapeHtml(wc.version)}</span>
+              </div>
+            </article>
+          `;
+        } else {
+          // DOCX Editorial Paper Rendering
+          els.previewPaperContainer.innerHTML = `
+            <article class="bg-light-surface-container-lowest border border-light-outline-variant rounded-sm paper-sheet p-10 sm:p-12 flex flex-col gap-6">
+              <header class="border-b border-light-outline-variant pb-5 flex flex-col gap-1">
+                <span class="font-mono text-mono-sm text-light-on-surface-variant uppercase tracking-wider">Northstar Systems Inc.</span>
+                <h2 class="font-headline text-headline-lg text-light-on-surface">${escapeHtml(wc.name)}</h2>
+                <p class="font-body text-body-sm text-light-on-surface-variant">${escapeHtml(wc.description)}</p>
+              </header>
+
+              <div class="font-doc-serif text-doc-body text-light-on-surface space-y-5 leading-relaxed">
+                ${state.editor.currentPage === 1 ? `
+                  <p>
+                    This agreement is entered into between <strong>Northstar Systems Inc.</strong> and ${byName(0)}
+                    (${byName(1)}), effective as of ${byName(3) || byName(1)}.
+                  </p>
+                  <p>
+                    <strong>1. Role &amp; Classification.</strong> The individual will serve within the
+                    ${byName(2)} team under a ${byName(4)} arrangement${pageFields[6] ? `, operating on a ${byName(6)} schedule` : ''}${pageFields[7] ? ` and reporting to ${byName(7)}` : ''}.
+                  </p>
+                  ${pageFields[5] ? `
+                    <p>
+                      <strong>2. Compensation.</strong> Base annualized compensation is set at ${byName(5)} USD, subject to standard payroll withholding and company policies.
+                    </p>
+                  ` : ''}
+                ` : `
+                  <p>
+                    <strong>3. Location &amp; Terms.</strong> Primary work location is designated as ${byName(0)}${pageFields[1] ? `, with an introductory review period of ${byName(1)} days` : ''}.
+                  </p>
+                  ${pageFields.slice(2).length ? `
+                    <p>
+                      <strong>4. Additional Provisions.</strong> Applicable terms include ${pageFields.slice(2).map((f) => `${escapeHtml(f.name)}: ${tokenHtml(f)}`).join('; ')}.
+                    </p>
+                  ` : ''}
+                `}
+              </div>
+
+              ${pageFields.length > 8 ? `
+                <div class="pt-4 border-t border-light-outline-variant flex flex-wrap gap-2">
+                  ${pageFields.slice(8).map((f) => tokenHtml(f)).join('')}
+                </div>
+              ` : ''}
+
+              <footer class="pt-6 border-t border-light-outline-variant flex items-center justify-between font-body text-body-sm text-light-on-surface-variant">
+                <span>${escapeHtml(wc.sourceFile)}</span>
+                <span>Page ${state.editor.currentPage} of ${maxPage}</span>
+              </footer>
+            </article>
+          `;
+        }
+      }
+
+      function selectField(fieldId) {
+        const wc = state.editor.workingCopy;
+        if (!wc) return;
+        const field = wc.fields.find((f) => f.id === fieldId);
+        if (!field) return;
+        state.editor.selectedFieldId = fieldId;
+        state.editor.currentPage = field.page || 1;
+        renderFieldList();
+        renderSelectedFieldForm();
+        renderDocumentPreview();
+
+        // Scroll active token into view smoothly
+        const activeToken = els.previewPaperContainer.querySelector(`[data-preview-field-id="${fieldId}"]`);
+        if (activeToken) {
+          activeToken.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+      }
+
+      // ---------------------------------------------------------
+      // UPLOAD SIMULATION (CREATE TEMPLATE FLOW)
+      // ---------------------------------------------------------
+      function completeUploadAndEnterEditor(filename, format) {
+        const isPdf = format === 'PDF' || filename.toLowerCase().endsWith('.pdf');
+        const cleanName = filename.replace(/\.(docx|pdf)$/i, '').replace(/[_-]+/g, ' ');
+        const newId = 'tpl-' + Date.now();
+        const detectedFields = isPdf
+          ? [
+              { id: 'u1', name: 'Vendor Legal Name', type: 'Text', required: true, status: 'verified', defaultValue: '', validation: 'Non-empty', options: '', helpText: 'Registered vendor entity.', page: 1 },
+              { id: 'u2', name: 'Security Contact Email', type: 'Email', required: true, status: 'verified', defaultValue: '', validation: 'Valid email', options: '', helpText: 'Primary incident response contact.', page: 1 },
+              { id: 'u3', name: 'SOC 2 Type II Date', type: 'Date', required: true, status: 'review', defaultValue: '', validation: 'Within last 12 months', options: '', helpText: 'Most recent audit report date.', page: 1 },
+              { id: 'u4', name: 'Data Residency Region', type: 'Select', required: true, status: 'verified', defaultValue: 'US-East', validation: 'Approved region', options: 'US-East, US-West, EU-Central', helpText: 'Primary data hosting region.', page: 1 },
+              { id: 'u5', name: 'Subprocessor Disclosure', type: 'Boolean', required: true, status: 'review', defaultValue: 'true', validation: 'Boolean', options: '', helpText: 'Confirms subprocessor list attached.', page: 2 },
+              { id: 'u6', name: 'Notification SLA (Hours)', type: 'Number', required: true, status: 'verified', defaultValue: '24', validation: '<= 72 hours', options: '', helpText: 'Maximum breach notification window.', page: 2 },
+              { id: 'u7', name: 'Authorized Officer', type: 'Text', required: true, status: 'verified', defaultValue: '', validation: 'Non-empty', options: '', helpText: 'Officer signing the addendum.', page: 2 }
+            ]
+          : [
+              { id: 'u1', name: 'Contractor Full Name', type: 'Text', required: true, status: 'verified', defaultValue: '', validation: 'Non-empty', options: '', helpText: 'Legal name of independent contractor.', page: 1 },
+              { id: 'u2', name: 'Contractor Email', type: 'Email', required: true, status: 'verified', defaultValue: '', validation: 'Valid email', options: '', helpText: 'Primary correspondence email.', page: 1 },
+              { id: 'u3', name: 'Scope of Services', type: 'Text', required: true, status: 'review', defaultValue: '', validation: 'Min 20 characters', options: '', helpText: 'Summary of deliverables.', page: 1 },
+              { id: 'u4', name: 'Start Date', type: 'Date', required: true, status: 'verified', defaultValue: '', validation: 'ISO date', options: '', helpText: 'Engagement commencement date.', page: 1 },
+              { id: 'u5', name: 'Hourly Rate (USD)', type: 'Number', required: true, status: 'review', defaultValue: '', validation: '> 0', options: '', helpText: 'Agreed hourly consulting rate.', page: 1 },
+              { id: 'u6', name: 'Payment Terms', type: 'Select', required: true, status: 'verified', defaultValue: 'Net 30', validation: 'Approved terms', options: 'Net 15, Net 30, Net 45', helpText: 'Invoice settlement window.', page: 2 },
+              { id: 'u7', name: 'Term End Date', type: 'Date', required: false, status: 'verified', defaultValue: '', validation: 'After Start Date', options: '', helpText: 'Optional fixed end date.', page: 2 },
+              { id: 'u8', name: 'Company Sponsor', type: 'Text', required: true, status: 'verified', defaultValue: 'Elena Vance', validation: 'Non-empty', options: '', helpText: 'Internal Northstar sponsor.', page: 2 }
+            ];
+
+        const newTpl = {
+          id: newId,
+          name: cleanName,
+          description: `Imported from ${filename}`,
+          format: isPdf ? 'PDF' : 'DOCX',
+          sourceFile: filename,
+          version: 'v0.1',
+          draftVersion: null,
+          status: 'Draft',
+          lastModified: 'Just now',
+          fields: detectedFields
+        };
+
+        state.templates.unshift(newTpl);
+        openTemplateInEditor(newId);
+        showToast(`Detected ${detectedFields.length} fields from ${filename}.`);
+      }
+
+      // ---------------------------------------------------------
+      // SAVE DRAFT & PUBLISH
+      // ---------------------------------------------------------
+      function saveDraft() {
+        const wc = state.editor.workingCopy;
+        if (!wc) return;
+        const idx = state.templates.findIndex((t) => t.id === wc.id);
+        wc.lastModified = 'Just now';
+        if (idx !== -1) {
+          state.templates[idx] = JSON.parse(JSON.stringify(wc));
+        }
+        state.editor.dirty = false;
+        renderEditorHeader();
+        showToast(wc.draftVersion ? `Saved separate draft ${wc.draftVersion}.` : `Saved draft for "${wc.name}".`);
+      }
+
+      function publishTemplate() {
+        const wc = state.editor.workingCopy;
+        if (!wc) return;
+        if (wc.draftVersion) {
+          wc.version = wc.draftVersion;
+          wc.draftVersion = null;
+        } else if (wc.status === 'Draft') {
+          wc.version = wc.version === 'v0.1' ? 'v1.0' : bumpMinorVersion(wc.version);
+        }
+        wc.status = 'Published';
+        wc.lastModified = 'Just now';
+        const idx = state.templates.findIndex((t) => t.id === wc.id);
+        if (idx !== -1) {
+          state.templates[idx] = JSON.parse(JSON.stringify(wc));
+        }
+        state.editor.dirty = false;
+        renderEditorHeader();
+        showToast(`Published "${wc.name}" (${wc.version}).`);
+      }
+
+      // ---------------------------------------------------------
+      // EVENT LISTENERS
+      // ---------------------------------------------------------
+      els.librarySearch.addEventListener('input', (e) => {
+        state.libraryFilters.search = e.target.value;
+        renderLibrary();
+      });
+
+      document.querySelectorAll('.format-filter-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.libraryFilters.format = btn.dataset.formatFilter;
+          renderLibrary();
+        });
+      });
+
+      document.querySelectorAll('.status-filter-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.libraryFilters.status = btn.dataset.statusFilter;
+          renderLibrary();
+        });
+      });
+
+      function resetLibraryFilters() {
+        state.libraryFilters.search = '';
+        state.libraryFilters.format = 'ALL';
+        state.libraryFilters.status = 'ALL';
+        els.librarySearch.value = '';
+        renderLibrary();
+      }
+
+      els.clearFiltersBtn.addEventListener('click', resetLibraryFilters);
+      els.emptyResetBtn.addEventListener('click', resetLibraryFilters);
+
+      els.createTemplateBtn.addEventListener('click', openCreateUploadMode);
+      els.emptyCreateBtn.addEventListener('click', openCreateUploadMode);
+
+      els.libraryTbody.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-action]');
+        if (!btn) return;
+        const action = btn.dataset.action;
+        const id = btn.dataset.id;
+        if (action === 'open') {
+          openTemplateInEditor(id);
+        } else if (action === 'duplicate') {
+          duplicateTemplate(id);
+        } else if (action === 'archive') {
+          const tpl = state.templates.find((t) => t.id === id);
+          if (!tpl) return;
+          if (tpl.status === 'Archived') {
+            tpl.status = 'Draft';
+            tpl.lastModified = 'Just now';
+            renderLibrary();
+            showToast(`Restored "${tpl.name}" to Draft.`);
+          } else {
+            state.pendingArchiveId = id;
+            els.archiveTemplateName.textContent = tpl.name;
+            els.archiveModal.hidden = false;
+          }
+        }
+      });
+
+      els.archiveCancelBtn.addEventListener('click', () => {
+        state.pendingArchiveId = null;
+        els.archiveModal.hidden = true;
+      });
+
+      els.archiveConfirmBtn.addEventListener('click', () => {
+        const tpl = state.templates.find((t) => t.id === state.pendingArchiveId);
+        if (tpl) {
+          tpl.status = 'Archived';
+          tpl.lastModified = 'Just now';
+          showToast(`Archived "${tpl.name}".`);
+        }
+        state.pendingArchiveId = null;
+        els.archiveModal.hidden = true;
+        renderLibrary();
+      });
+
+      // Back to Templates with unsaved changes check
+      function handleBackToTemplates() {
+        if (state.editor.mode === 'edit' && state.editor.dirty) {
+          els.unsavedModal.hidden = false;
+        } else {
+          switchToLibrary();
+        }
+      }
+
+      els.backToTemplatesBtn.addEventListener('click', handleBackToTemplates);
+      els.breadcrumbBackBtn.addEventListener('click', handleBackToTemplates);
+
+      els.unsavedDiscardBtn.addEventListener('click', () => {
+        els.unsavedModal.hidden = true;
+        state.editor.dirty = false;
+        switchToLibrary();
+      });
+      els.unsavedStayBtn.addEventListener('click', () => {
+        els.unsavedModal.hidden = true;
+      });
+      els.unsavedSaveBtn.addEventListener('click', () => {
+        saveDraft();
+        els.unsavedModal.hidden = true;
+        switchToLibrary();
+      });
+
+      // Upload interactions
+      els.browseFileBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        els.uploadFileInput.click();
+      });
+      els.uploadDropzone.addEventListener('click', () => els.uploadFileInput.click());
+      els.uploadDropzone.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          els.uploadFileInput.click();
+        }
+      });
+      els.uploadFileInput.addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const fmt = file.name.toLowerCase().endsWith('.pdf') ? 'PDF' : 'DOCX';
+        completeUploadAndEnterEditor(file.name, fmt);
+      });
+      document.querySelectorAll('[data-sample-upload]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const kind = btn.dataset.sampleUpload;
+          if (kind === 'pdf') {
+            completeUploadAndEnterEditor('Vendor_Security_Addendum.pdf', 'PDF');
+          } else {
+            completeUploadAndEnterEditor('Contractor_Agreement.docx', 'DOCX');
+          }
+        });
+      });
+
+      // Editor metadata & field actions
+      els.metaName.addEventListener('input', (e) => {
+        if (!state.editor.workingCopy) return;
+        state.editor.workingCopy.name = e.target.value || 'Untitled Template';
+        markEditorDirty();
+        renderDocumentPreview();
+      });
+      els.metaDesc.addEventListener('input', (e) => {
+        if (!state.editor.workingCopy) return;
+        state.editor.workingCopy.description = e.target.value;
+        markEditorDirty();
+        renderDocumentPreview();
+      });
+
+      els.fieldSearchInput.addEventListener('input', renderFieldList);
+
+      els.fieldList.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-field-id]');
+        if (!btn) return;
+        selectField(btn.dataset.fieldId);
+      });
+
+      els.previewPaperContainer.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-preview-field-id]');
+        if (!btn) return;
+        selectField(btn.dataset.previewFieldId);
+      });
+
+      els.cfgFieldType.addEventListener('change', () => {
+        els.cfgSelectOptionsWrap.hidden = els.cfgFieldType.value !== 'Select';
+      });
+
+      els.addFieldBtn.addEventListener('click', () => {
+        const wc = state.editor.workingCopy;
+        if (!wc) return;
+        const newField = {
+          id: 'fm-' + Date.now(),
+          name: 'Custom Field',
+          type: 'Text',
+          required: false,
+          status: 'manual',
+          defaultValue: '',
+          validation: '',
+          options: '',
+          helpText: 'Manually added completion field.',
+          page: state.editor.currentPage
+        };
+        wc.fields.push(newField);
+        markEditorDirty();
+        selectField(newField.id);
+        renderEditor();
+        showToast('Added manual field.');
+      });
+
+      els.fieldConfigForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const wc = state.editor.workingCopy;
+        const field = wc && wc.fields.find((f) => f.id === state.editor.selectedFieldId);
+        if (!field) return;
+        field.name = els.cfgFieldName.value.trim() || field.name;
+        field.type = els.cfgFieldType.value;
+        field.defaultValue = els.cfgFieldDefault.value;
+        field.validation = els.cfgFieldValidation.value;
+        field.options = els.cfgFieldOptions.value;
+        field.helpText = els.cfgFieldHelp.value;
+        field.required = els.cfgFieldRequired.checked;
+        markEditorDirty();
+        renderEditor();
+        showToast(`Saved "${field.name}" configuration.`);
+      });
+
+      els.verifyFieldBtn.addEventListener('click', () => {
+        const wc = state.editor.workingCopy;
+        const field = wc && wc.fields.find((f) => f.id === state.editor.selectedFieldId);
+        if (!field) return;
+        field.status = 'verified';
+        markEditorDirty();
+        renderEditor();
+        showToast(`Verified "${field.name}".`);
+      });
+
+      els.removeFieldBtn.addEventListener('click', () => {
+        const wc = state.editor.workingCopy;
+        if (!wc) return;
+        const idx = wc.fields.findIndex((f) => f.id === state.editor.selectedFieldId);
+        if (idx === -1) return;
+        const removed = wc.fields.splice(idx, 1)[0];
+        state.editor.selectedFieldId = wc.fields[0] ? wc.fields[0].id : null;
+        markEditorDirty();
+        renderEditor();
+        showToast(`Removed "${removed.name}".`);
+      });
+
+      els.saveDraftBtn.addEventListener('click', saveDraft);
+      els.publishTemplateBtn.addEventListener('click', publishTemplate);
+
+      // Preview page & zoom controls
+      els.pagePrevBtn.addEventListener('click', () => {
+        if (state.editor.currentPage > 1) {
+          state.editor.currentPage--;
+          renderDocumentPreview();
+        }
+      });
+      els.pageNextBtn.addEventListener('click', () => {
+        const wc = state.editor.workingCopy;
+        if (!wc) return;
+        const maxPage = Math.max(1, ...wc.fields.map((f) => f.page || 1));
+        if (state.editor.currentPage < maxPage) {
+          state.editor.currentPage++;
+          renderDocumentPreview();
+        }
+      });
+      els.zoomOutBtn.addEventListener('click', () => {
+        state.editor.zoom = Math.max(70, state.editor.zoom - 10);
+        renderDocumentPreview();
+      });
+      els.zoomInBtn.addEventListener('click', () => {
+        state.editor.zoom = Math.min(130, state.editor.zoom + 10);
+        renderDocumentPreview();
+      });
+      els.zoomFitBtn.addEventListener('click', () => {
+        state.editor.zoom = 100;
+        renderDocumentPreview();
+      });
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      // Initial render: State 01 Template Library
+      renderLibrary();
+    })();
+  </script>
+
+
+</body></html>

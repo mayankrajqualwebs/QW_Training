@@ -13,9 +13,10 @@ from app.api.routers.auth import router as auth_router
 from app.api.routers.completion_sessions import router as completion_sessions_router
 from app.api.routers.files import file_detail_router, router as files_router
 from app.api.routers.health import router as health_router
-from app.api.routers.organizations import router as organizations_router
-from app.api.routers.projects import router as projects_router
+from app.api.routers.shares import router as shares_router
+from app.api.routers.studio_resources import router as studio_resources_router
 from app.api.routers.templates import router as templates_router
+from app.api.routers.users import router as users_router
 from app.core.config import settings
 from app.db.client import prisma
 from app.services.ai.gemini_service import gemini_service
@@ -61,8 +62,9 @@ async def root():
 
 app.include_router(health_router)
 app.include_router(auth_router)
-app.include_router(organizations_router)
-app.include_router(projects_router)
+app.include_router(users_router)
+app.include_router(shares_router)
+app.include_router(studio_resources_router)
 app.include_router(files_router)
 app.include_router(file_detail_router)
 app.include_router(templates_router)

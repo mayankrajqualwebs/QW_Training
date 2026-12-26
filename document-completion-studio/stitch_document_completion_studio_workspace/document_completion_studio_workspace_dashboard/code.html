@@ -1,0 +1,839 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Document Completion Studio — Workspace Dashboard</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'success': '#2E6B45',
+        'on-success': '#FFFFFF',
+        'success-container': '#E6F2EA',
+        'on-success-container': '#1B432A',
+        'warning': '#9A5328',
+        'on-warning': '#FFFFFF',
+        'warning-container': '#FAF0E6',
+        'on-warning-container': '#6C3718',
+        'highlight-diff': '#F3EFE4',
+        'on-highlight-diff': '#242522',
+        'highlight-insert': '#E9F0EA',
+        'on-highlight-insert': '#1E3525',
+        'light-primary': '#526B58',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#3A5341',
+        'light-on-primary-container': '#E6F0E8',
+        'light-secondary': '#576158',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#D8E3D7',
+        'light-on-secondary-container': '#29332B',
+        'light-tertiary': '#9A5328',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#FAF0E6',
+        'light-on-tertiary-container': '#6C3718',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#F6F5F1',
+        'light-on-background': '#242522',
+        'light-surface': '#F6F5F1',
+        'light-surface-dim': '#DCDAD1',
+        'light-surface-bright': '#FFFDFC',
+        'light-surface-container-lowest': '#FFFDFC',
+        'light-surface-container-low': '#FBFAF7',
+        'light-surface-container': '#EFECE4',
+        'light-surface-container-high': '#E8E5DC',
+        'light-surface-container-highest': '#E5E2DA',
+        'light-on-surface': '#242522',
+        'light-surface-variant': '#E5E2DA',
+        'light-on-surface-variant': '#5D5C56',
+        'light-outline': '#73726B',
+        'light-outline-variant': '#E5E2DA',
+        'light-inverse-surface': '#242522',
+        'light-inverse-on-surface': '#F6F5F1',
+        'light-inverse-primary': '#B2CDB6',
+        'light-shadow': '#000000',
+        'light-scrim': '#000000',
+        'dark-primary': '#B2CDB6',
+        'dark-on-primary': '#1E3525',
+        'dark-primary-container': '#526B58',
+        'dark-on-primary-container': '#CEEAD3',
+        'dark-secondary': '#BFC9BE',
+        'dark-on-secondary': '#29332B',
+        'dark-secondary-container': '#424B43',
+        'dark-on-secondary-container': '#B1BBB0',
+        'dark-tertiary': '#EABBC0',
+        'dark-on-tertiary': '#46282C',
+        'dark-tertiary-container': '#815B60',
+        'dark-on-tertiary-container': '#FFDADE',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#13140F',
+        'dark-on-background': '#E5E2DA',
+        'dark-surface': '#13140F',
+        'dark-surface-dim': '#13140F',
+        'dark-surface-bright': '#3A3934',
+        'dark-surface-container-lowest': '#0E0E0A',
+        'dark-surface-container-low': '#1C1C17',
+        'dark-surface-container': '#20201B',
+        'dark-surface-container-high': '#2A2A25',
+        'dark-surface-container-highest': '#35352F',
+        'dark-on-surface': '#E5E2DA',
+        'dark-surface-variant': '#424843',
+        'dark-on-surface-variant': '#C2C8C1',
+        'dark-outline': '#8C928C',
+        'dark-outline-variant': '#424843',
+        'dark-inverse-surface': '#E5E2DA',
+        'dark-inverse-on-surface': '#31312B',
+        'dark-inverse-primary': '#4B6451',
+        'dark-shadow': '#000000',
+        'dark-scrim': '#000000',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '6px',
+        'md': '8px',
+        'lg': '12px',
+        'xl': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '48px',
+      },
+      fontFamily: {
+        'display': ['"Newsreader"', 'sans-serif'],
+        'headline': ['"Newsreader"', 'sans-serif'],
+        'body': ['"IBM Plex Sans"', 'sans-serif'],
+        'title': ['"IBM Plex Sans"', 'sans-serif'],
+        'label': ['"IBM Plex Sans"', 'sans-serif'],
+        'mono': ['"IBM Plex Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '500' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '500' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.25px', fontWeight: '500' }],
+        'headline-md': ['18px', { lineHeight: '24px', letterSpacing: '-0.15px', fontWeight: '500' }],
+        'doc-body': ['15px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'title-md': ['14px', { lineHeight: '20px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['13.5px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '17px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.15px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+  <style>
+    [hidden] { display: none !important; }
+    .paper-sheet {
+      box-shadow: 0 1px 2px rgba(36, 37, 34, 0.04), 0 6px 20px rgba(36, 37, 34, 0.03);
+    }
+    .thin-scroll::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .thin-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .thin-scroll::-webkit-scrollbar-thumb {
+      background: #DCDAD1;
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased selection:bg-highlight-insert selection:text-on-highlight-insert">
+
+  <div class="min-h-[1024px] grid grid-cols-1 lg:grid-cols-[220px_1fr] items-stretch bg-light-surface" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- 1. PERSISTENT LEFT NAVIGATION SIDEBAR (~220px) -->
+    <aside id="left-sidebar" aria-label="Primary navigation" class="hidden lg:flex flex-col justify-between min-h-[1024px] bg-light-surface-container-low border-r border-light-outline-variant p-gutter-md gap-gutter-lg" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div class="flex flex-col gap-gutter-lg">
+        <!-- Brand Logo & Name -->
+        <div class="flex items-center gap-gutter-sm px-gutter-xs pt-gutter-xs">
+          <div class="w-6 h-6 rounded-sm bg-light-primary flex items-center justify-center shrink-0" aria-hidden="true">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"></path>
+              <polyline points="14 2 14 8 20 8"></polyline>
+              <line x1="8" x2="14" y1="13" y2="13"></line>
+              <line x1="8" x2="12" y1="17" y2="17"></line>
+            </svg>
+          </div>
+          <div class="flex flex-col min-w-0">
+            <span class="font-title text-title-sm text-light-on-surface leading-tight" data-design-text-token="title-sm">Document Studio</span>
+            <span class="font-label text-label-sm text-light-on-surface-variant" data-design-text-token="label-sm">Completion Workspace</span>
+          </div>
+        </div>
+
+        <!-- New Artifact CTA (Global Creation Entry Point) -->
+        <div class="relative">
+          <button id="btn-sidebar-new-artifact" data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" aria-haspopup="menu" aria-expanded="false" class="w-full inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-gutter-sm rounded bg-light-primary text-light-on-primary hover:bg-light-primary-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary transition-colors duration-state-change cursor-pointer">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"></path><path d="M12 5v14"></path></svg>
+            <span class="font-label text-label-lg" data-design-text-token="label-lg">New artifact</span>
+          </button>
+
+          <div id="new-artifact-menu" hidden role="menu" aria-label="Create new artifact" class="absolute left-0 right-0 mt-1.5 z-30 rounded bg-light-surface-container-lowest border border-light-outline-variant paper-sheet p-1 flex flex-col gap-0.5">
+            <button type="button" id="menu-upload-doc" role="menuitem" data-action-toast="Select a DOCX or PDF file to upload." class="new-artifact-option w-full text-left flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-light-on-surface hover:bg-light-surface-container font-label text-label-md cursor-pointer">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="text-light-primary shrink-0" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" x2="12" y1="3" y2="15"></line></svg>
+              <span data-design-text-token="label-md">Upload document</span>
+            </button>
+            <button type="button" id="menu-start-template" role="menuitem" data-action-toast="Opened template selector for new artifact." class="new-artifact-option w-full text-left flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-light-on-surface hover:bg-light-surface-container font-label text-label-md cursor-pointer">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="text-light-on-surface-variant shrink-0" aria-hidden="true"><rect width="7" height="7" x="3" y="3" rx="1"></rect><rect width="7" height="7" x="14" y="3" rx="1"></rect><rect width="7" height="7" x="14" y="14" rx="1"></rect><rect width="7" height="7" x="3" y="14" rx="1"></rect></svg>
+              <span data-design-text-token="label-md">Start from template</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Workspace Navigation -->
+        <nav aria-label="Workspace sections" class="flex flex-col gap-0.5">
+          <a href="#workspace" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded bg-light-surface-container text-light-primary font-label text-label-lg transition-colors duration-state-change" aria-current="page">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"></path><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"></path></svg>
+            <span data-design-text-token="label-lg">Workspace</span>
+          </a>
+          <a href="#templates" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-light-on-surface-variant hover:bg-light-surface-container hover:text-light-on-surface font-label text-label-lg transition-colors duration-state-change">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="7" height="7" x="3" y="3" rx="1"></rect><rect width="7" height="7" x="14" y="3" rx="1"></rect><rect width="7" height="7" x="14" y="14" rx="1"></rect><rect width="7" height="7" x="3" y="14" rx="1"></rect></svg>
+            <span data-design-text-token="label-lg">Templates</span>
+          </a>
+          <a href="#history" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-light-on-surface-variant hover:bg-light-surface-container hover:text-light-on-surface font-label text-label-lg transition-colors duration-state-change">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+            <span data-design-text-token="label-lg">History</span>
+          </a>
+          <a href="#settings" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-light-on-surface-variant hover:bg-light-surface-container hover:text-light-on-surface font-label text-label-lg transition-colors duration-state-change">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+            <span data-design-text-token="label-lg">Settings</span>
+          </a>
+        </nav>
+
+        <!-- Recent Documents -->
+        <div class="flex flex-col gap-gutter-xs pt-gutter-md border-t border-light-outline-variant">
+          <span class="px-gutter-sm font-label text-label-sm text-light-on-surface-variant" data-design-text-token="label-sm">Recent documents</span>
+          <ul class="flex flex-col gap-0.5">
+            <li>
+              <a href="#doc-1" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-light-on-surface-variant hover:bg-light-surface-container hover:text-light-on-surface transition-colors duration-state-change">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="shrink-0" aria-hidden="true"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
+                <span class="font-body text-body-sm truncate" data-design-text-token="body-sm">Employee Onboarding Agreement — Maya Lin</span>
+              </a>
+            </li>
+            <li>
+              <a href="#doc-2" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-light-on-surface-variant hover:bg-light-surface-container hover:text-light-on-surface transition-colors duration-state-change">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="shrink-0" aria-hidden="true"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
+                <span class="font-body text-body-sm truncate" data-design-text-token="body-sm">NDA — Meridian Labs</span>
+              </a>
+            </li>
+            <li>
+              <a href="#doc-3" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-light-on-surface-variant hover:bg-light-surface-container hover:text-light-on-surface transition-colors duration-state-change">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="shrink-0" aria-hidden="true"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
+                <span class="font-body text-body-sm truncate" data-design-text-token="body-sm">Q1 Equity Grant Notice</span>
+              </a>
+            </li>
+            <li>
+              <a href="#doc-4" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-light-on-surface-variant hover:bg-light-surface-container hover:text-light-on-surface transition-colors duration-state-change">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="shrink-0" aria-hidden="true"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
+                <span class="font-body text-body-sm truncate" data-design-text-token="body-sm">Remote Stipend Policy</span>
+              </a>
+            </li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- User Profile at Bottom -->
+      <div class="pt-gutter-md border-t border-light-outline-variant">
+        <button type="button" class="w-full flex items-center gap-gutter-sm p-gutter-xs rounded hover:bg-light-surface-container transition-colors duration-state-change text-left cursor-pointer">
+          <div class="w-7 h-7 rounded-full bg-light-surface-container text-light-on-surface border border-light-outline-variant flex items-center justify-center shrink-0">
+            <span class="font-label text-label-sm" data-design-text-token="label-sm">EV</span>
+          </div>
+          <div class="flex flex-col min-w-0 flex-1">
+            <span class="font-label text-label-md text-light-on-surface truncate" data-design-text-token="label-md">Elena Vance</span>
+            <span class="font-body text-body-sm text-light-on-surface-variant truncate" data-design-text-token="body-sm">People Operations</span>
+          </div>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="text-light-on-surface-variant shrink-0" aria-hidden="true"><path d="m7 15 5 5 5-5"></path><path d="m7 9 5-5 5 5"></path></svg>
+        </button>
+      </div>
+    </aside>
+
+    <!-- 2. MAIN CONTENT AREA -->
+    <div class="flex flex-col min-w-0 bg-light-surface relative">
+
+      <!-- Top Breadcrumb Bar -->
+      <header class="sticky top-0 z-20 bg-light-surface-container-low border-b border-light-outline-variant px-gutter-xl py-gutter-sm flex items-center justify-between gap-gutter-md">
+        <div class="flex items-center gap-gutter-md">
+          <button type="button" id="mobile-nav-toggle" aria-label="Toggle workspace navigation" class="lg:hidden h-7 w-7 inline-flex items-center justify-center rounded text-light-on-surface-variant hover:bg-light-surface-container cursor-pointer">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" x2="20" y1="12" y2="12"></line><line x1="4" x2="20" y1="6" y2="6"></line><line x1="4" x2="20" y1="18" y2="18"></line></svg>
+          </button>
+          <nav aria-label="Breadcrumb" class="flex items-center gap-gutter-xs">
+            <span class="font-title text-title-sm text-light-on-surface" data-design-text-token="title-sm">Workspace</span>
+          </nav>
+        </div>
+
+        <div class="flex items-center gap-gutter-sm">
+          <span class="font-body text-body-sm text-light-on-surface-variant hidden sm:inline" data-design-text-token="body-sm">Northstar Systems Inc. · People Operations</span>
+        </div>
+      </header>
+
+      <!-- Inline Toast Notification -->
+      <div id="dashboard-toast" hidden role="status" class="fixed bottom-6 right-6 z-30 px-gutter-md py-gutter-sm rounded bg-light-inverse-surface text-light-inverse-on-surface flex items-center gap-gutter-sm paper-sheet">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg>
+        <span id="dashboard-toast-text" class="font-label text-label-md" data-design-text-token="label-md">Action completed.</span>
+      </div>
+
+      <!-- Main Dashboard Container -->
+      <main class="flex-1 px-gutter-xl pt-gutter-xl pb-24 max-w-6xl w-full flex flex-col gap-section">
+
+        <!-- Page Header: Left-aligned Heading + Practical Description -->
+        <div class="flex flex-col gap-gutter-xs pb-gutter-lg border-b border-light-outline-variant">
+          <h1 class="font-headline text-headline-lg text-light-on-surface" data-design-text-token="headline-lg">Workspace</h1>
+          <p class="font-body text-body-md text-light-on-surface-variant" data-design-text-token="body-md">
+            Manage documents, continue drafts and review pending changes.
+          </p>
+        </div>
+
+        <!-- SECTION 1: PENDING ATTENTION -->
+        <section aria-labelledby="heading-attention" class="flex flex-col gap-gutter-sm">
+          <div class="flex items-center justify-between gap-gutter-sm">
+            <div class="flex items-center gap-gutter-sm">
+              <h2 id="heading-attention" class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">Pending attention</h2>
+              <span id="pending-count-badge" class="font-mono text-mono-sm text-warning bg-warning-container px-gutter-sm py-0.5 rounded-full tabular-nums" data-design-text-token="mono-sm">8 items</span>
+            </div>
+            <button type="button" id="btn-view-all-pending" aria-expanded="false" class="font-label text-label-md text-light-primary hover:underline cursor-pointer" data-design-text-token="label-md">View all pending</button>
+          </div>
+
+          <div class="rounded bg-light-surface-container-lowest border border-light-outline-variant divide-y divide-light-outline-variant">
+            <!-- Item 1 (Full-row clickable) -->
+            <button type="button" data-action-toast="Opened Section 4 in Employee Onboarding Agreement — Maya Lin." class="attention-row-btn w-full text-left px-gutter-lg py-gutter-md flex flex-wrap items-center justify-between gap-gutter-md hover:bg-light-surface-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-light-primary transition-colors duration-state-change cursor-pointer">
+              <div class="flex items-start gap-gutter-sm min-w-0">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="text-warning mt-0.5 shrink-0" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"></path><path d="M12 9v4"></path><path d="M12 17h.01"></path></svg>
+                <div class="flex flex-col gap-0.5 min-w-0">
+                  <span class="font-label text-label-lg text-light-on-surface" data-design-text-token="label-lg">Equity vesting details need confirmation.</span>
+                  <span class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Employee Onboarding Agreement — Maya Lin · Section 4 requires 4-year schedule and cliff confirmation</span>
+                </div>
+              </div>
+              <span class="inline-flex items-center gap-1 font-label text-label-md text-light-primary shrink-0" data-design-text-token="label-md">
+                <span>Confirm details</span>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
+              </span>
+            </button>
+
+            <!-- Item 2 (Full-row clickable) -->
+            <button type="button" data-action-toast="Opened field review for NDA — Meridian Labs." class="attention-row-btn w-full text-left px-gutter-lg py-gutter-md flex flex-wrap items-center justify-between gap-gutter-md hover:bg-light-surface-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-light-primary transition-colors duration-state-change cursor-pointer">
+              <div class="flex items-start gap-gutter-sm min-w-0">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="text-warning mt-0.5 shrink-0" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="12" x2="12" y1="8" y2="12"></line><line x1="12" x2="12.01" y1="16" y2="16"></line></svg>
+                <div class="flex flex-col gap-0.5 min-w-0">
+                  <span class="font-label text-label-lg text-light-on-surface" data-design-text-token="label-lg">Two extracted fields need review.</span>
+                  <span class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">NDA — Meridian Labs · Counterparty legal entity name and effective date flagged from PDF</span>
+                </div>
+              </div>
+              <span class="inline-flex items-center gap-1 font-label text-label-md text-light-primary shrink-0" data-design-text-token="label-md">
+                <span>Review fields</span>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
+              </span>
+            </button>
+
+            <!-- Item 3 (Full-row clickable) -->
+            <button type="button" data-action-toast="Opened final approval for Remote Stipend Policy (v2.1)." class="attention-row-btn w-full text-left px-gutter-lg py-gutter-md flex flex-wrap items-center justify-between gap-gutter-md hover:bg-light-surface-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-light-primary transition-colors duration-state-change cursor-pointer">
+              <div class="flex items-start gap-gutter-sm min-w-0">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="text-success mt-0.5 shrink-0" aria-hidden="true"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><path d="m9 11 3 3L22 4"></path></svg>
+                <div class="flex flex-col gap-0.5 min-w-0">
+                  <span class="font-label text-label-lg text-light-on-surface" data-design-text-token="label-lg">One document is ready for final approval.</span>
+                  <span class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Remote Stipend Policy · Draft v2.1 validated by Priya Nair with zero unresolved clauses</span>
+                </div>
+              </div>
+              <span class="inline-flex items-center gap-1 font-label text-label-md text-light-primary shrink-0" data-design-text-token="label-md">
+                <span>Final approval</span>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
+              </span>
+            </button>
+
+            <!-- Items 4–8 (Hidden until View all pending clicked) -->
+            <button type="button" hidden data-action-toast="Opened Governing Law clause in Vendor MSA — CloudScale." class="pending-extra-row attention-row-btn w-full text-left px-gutter-lg py-gutter-md flex flex-wrap items-center justify-between gap-gutter-md hover:bg-light-surface-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-light-primary transition-colors duration-state-change cursor-pointer">
+              <div class="flex items-start gap-gutter-sm min-w-0">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="text-warning mt-0.5 shrink-0" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="12" x2="12" y1="8" y2="12"></line><line x1="12" x2="12.01" y1="16" y2="16"></line></svg>
+                <div class="flex flex-col gap-0.5 min-w-0">
+                  <span class="font-label text-label-lg text-light-on-surface" data-design-text-token="label-lg">Governing law jurisdiction needs confirmation.</span>
+                  <span class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Vendor MSA — CloudScale · Section 11 conflicts with standard Delaware venue</span>
+                </div>
+              </div>
+              <span class="inline-flex items-center gap-1 font-label text-label-md text-light-primary shrink-0" data-design-text-token="label-md">
+                <span>Review clause</span>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
+              </span>
+            </button>
+
+            <button type="button" hidden data-action-toast="Opened Start Date verification in Contractor Agreement — Liam O&#39;Connor." class="pending-extra-row attention-row-btn w-full text-left px-gutter-lg py-gutter-md flex flex-wrap items-center justify-between gap-gutter-md hover:bg-light-surface-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-light-primary transition-colors duration-state-change cursor-pointer">
+              <div class="flex items-start gap-gutter-sm min-w-0">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="text-warning mt-0.5 shrink-0" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"></path><path d="M12 9v4"></path><path d="M12 17h.01"></path></svg>
+                <div class="flex flex-col gap-0.5 min-w-0">
+                  <span class="font-label text-label-lg text-light-on-surface" data-design-text-token="label-lg">Effective start date is missing.</span>
+                  <span class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Contractor Agreement — Liam O&#39;Connor · Statement of Work dates not extracted</span>
+                </div>
+              </div>
+              <span class="inline-flex items-center gap-1 font-label text-label-md text-light-primary shrink-0" data-design-text-token="label-md">
+                <span>Add date</span>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
+              </span>
+            </button>
+
+            <button type="button" hidden data-action-toast="Opened PIIA Exhibit A in Offer Letter — Jordan Patel." class="pending-extra-row attention-row-btn w-full text-left px-gutter-lg py-gutter-md flex flex-wrap items-center justify-between gap-gutter-md hover:bg-light-surface-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-light-primary transition-colors duration-state-change cursor-pointer">
+              <div class="flex items-start gap-gutter-sm min-w-0">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="text-warning mt-0.5 shrink-0" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="12" x2="12" y1="8" y2="12"></line><line x1="12" x2="12.01" y1="16" y2="16"></line></svg>
+                <div class="flex flex-col gap-0.5 min-w-0">
+                  <span class="font-label text-label-lg text-light-on-surface" data-design-text-token="label-lg">Prior inventions disclosure requires sign-off.</span>
+                  <span class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Offer Letter — Jordan Patel · Exhibit A attachment pending candidate confirmation</span>
+                </div>
+              </div>
+              <span class="inline-flex items-center gap-1 font-label text-label-md text-light-primary shrink-0" data-design-text-token="label-md">
+                <span>Inspect exhibit</span>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
+              </span>
+            </button>
+
+            <button type="button" hidden data-action-toast="Opened Data Processing Addendum — Acme Health." class="pending-extra-row attention-row-btn w-full text-left px-gutter-lg py-gutter-md flex flex-wrap items-center justify-between gap-gutter-md hover:bg-light-surface-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-light-primary transition-colors duration-state-change cursor-pointer">
+              <div class="flex items-start gap-gutter-sm min-w-0">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="text-warning mt-0.5 shrink-0" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="12" x2="12" y1="8" y2="12"></line><line x1="12" x2="12.01" y1="16" y2="16"></line></svg>
+                <div class="flex flex-col gap-0.5 min-w-0">
+                  <span class="font-label text-label-lg text-light-on-surface" data-design-text-token="label-lg">Subprocessor list needs annual update.</span>
+                  <span class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Data Processing Addendum — Acme Health · Annex III references deprecated region</span>
+                </div>
+              </div>
+              <span class="inline-flex items-center gap-1 font-label text-label-md text-light-primary shrink-0" data-design-text-token="label-md">
+                <span>Update annex</span>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
+              </span>
+            </button>
+
+            <button type="button" hidden data-action-toast="Opened final approval for Q1 Advisory Agreement — Dr. S. Rao." class="pending-extra-row attention-row-btn w-full text-left px-gutter-lg py-gutter-md flex flex-wrap items-center justify-between gap-gutter-md hover:bg-light-surface-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-light-primary transition-colors duration-state-change cursor-pointer">
+              <div class="flex items-start gap-gutter-sm min-w-0">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="text-success mt-0.5 shrink-0" aria-hidden="true"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><path d="m9 11 3 3L22 4"></path></svg>
+                <div class="flex flex-col gap-0.5 min-w-0">
+                  <span class="font-label text-label-lg text-light-on-surface" data-design-text-token="label-lg">Advisory agreement is ready for final approval.</span>
+                  <span class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Q1 Advisory Agreement — Dr. S. Rao · Draft v1.2 validated with zero unresolved fields</span>
+                </div>
+              </div>
+              <span class="inline-flex items-center gap-1 font-label text-label-md text-light-primary shrink-0" data-design-text-token="label-md">
+                <span>Final approval</span>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
+              </span>
+            </button>
+          </div>
+        </section>
+
+        <!-- SECTION 2: RECENT DOCUMENTS TABLE -->
+        <section aria-labelledby="heading-recent-docs" class="flex flex-col gap-gutter-sm">
+          <div class="flex flex-wrap items-center justify-between gap-gutter-md">
+            <h2 id="heading-recent-docs" class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">Recent documents</h2>
+
+            <div class="flex flex-wrap items-center gap-gutter-sm">
+              <!-- Compact Document Search -->
+              <div class="relative">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="absolute left-2.5 top-1/2 -translate-y-1/2 text-light-on-surface-variant pointer-events-none" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path></svg>
+                <input id="doc-search-input" type="search" placeholder="Filter documents..." aria-label="Filter documents by name or editor" class="h-7 w-48 pl-7 pr-gutter-sm rounded bg-light-surface-container-lowest border border-light-outline-variant font-body text-body-sm text-light-on-surface placeholder:text-light-on-surface-variant focus:outline-none focus:border-light-primary focus-visible:ring-2 focus-visible:ring-light-primary">
+              </div>
+
+              <!-- Status Filter Tabs (Unmistakable active state) -->
+              <div role="tablist" aria-label="Filter documents by status" class="flex items-center gap-gutter-xs bg-light-surface-container-low p-0.5 rounded border border-light-outline-variant">
+                <button type="button" role="tab" aria-selected="true" data-filter="all" class="doc-filter-btn h-6 px-gutter-sm rounded-sm bg-light-primary text-light-on-primary font-label text-label-sm cursor-pointer" data-design-text-token="label-sm">All</button>
+                <button type="button" role="tab" aria-selected="false" data-filter="Draft" class="doc-filter-btn h-6 px-gutter-sm rounded-sm text-light-on-surface-variant hover:text-light-on-surface font-label text-label-sm cursor-pointer" data-design-text-token="label-sm">Draft</button>
+                <button type="button" role="tab" aria-selected="false" data-filter="In Review" class="doc-filter-btn h-6 px-gutter-sm rounded-sm text-light-on-surface-variant hover:text-light-on-surface font-label text-label-sm cursor-pointer" data-design-text-token="label-sm">In Review</button>
+                <button type="button" role="tab" aria-selected="false" data-filter="Ready" class="doc-filter-btn h-6 px-gutter-sm rounded-sm text-light-on-surface-variant hover:text-light-on-surface font-label text-label-sm cursor-pointer" data-design-text-token="label-sm">Ready</button>
+                <button type="button" role="tab" aria-selected="false" data-filter="Completed" class="doc-filter-btn h-6 px-gutter-sm rounded-sm text-light-on-surface-variant hover:text-light-on-surface font-label text-label-sm cursor-pointer" data-design-text-token="label-sm">Completed</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="rounded bg-light-surface-container-lowest border border-light-outline-variant overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="border-b border-light-outline-variant bg-light-surface-container-low">
+                  <th scope="col" class="py-gutter-sm px-gutter-lg font-label text-label-sm text-light-on-surface-variant">Document name</th>
+                  <th scope="col" class="py-gutter-sm px-gutter-md font-label text-label-sm text-light-on-surface-variant">Type</th>
+                  <th scope="col" class="py-gutter-sm px-gutter-md font-label text-label-sm text-light-on-surface-variant">Last modified</th>
+                  <th scope="col" class="py-gutter-sm px-gutter-md font-label text-label-sm text-light-on-surface-variant">Status</th>
+                  <th scope="col" class="py-gutter-sm px-gutter-md font-label text-label-sm text-light-on-surface-variant">Last editor</th>
+                  <th scope="col" class="py-gutter-sm px-gutter-lg font-label text-label-sm text-light-on-surface-variant text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="documents-tbody" class="divide-y divide-light-outline-variant">
+                <!-- Row 1 -->
+                <tr data-status="Draft" class="doc-row hover:bg-light-surface-container-low transition-colors duration-state-change">
+                  <td class="py-gutter-md px-gutter-lg">
+                    <div class="flex items-center gap-gutter-sm">
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="text-light-primary shrink-0" aria-hidden="true"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
+                      <span class="font-title text-title-sm text-light-on-surface" data-design-text-token="title-sm">Employee Onboarding Agreement — Maya Lin</span>
+                    </div>
+                  </td>
+                  <td class="py-gutter-md px-gutter-md">
+                    <span class="font-mono text-mono-sm text-light-on-surface-variant" data-design-text-token="mono-sm">DOCX</span>
+                  </td>
+                  <td class="py-gutter-md px-gutter-md">
+                    <span class="font-body text-body-sm text-light-on-surface-variant tabular-nums" data-design-text-token="body-sm">Dec 22, 2026</span>
+                  </td>
+                  <td class="py-gutter-md px-gutter-md">
+                    <span class="inline-flex items-center px-gutter-sm py-0.5 rounded-full bg-light-surface-container text-light-on-surface border border-light-outline-variant font-label text-label-sm" data-design-text-token="label-sm">Draft</span>
+                  </td>
+                  <td class="py-gutter-md px-gutter-md">
+                    <span class="font-body text-body-sm text-light-on-surface" data-design-text-token="body-sm">Elena Vance</span>
+                  </td>
+                  <td class="py-gutter-md px-gutter-lg text-right">
+                    <div class="inline-flex items-center gap-gutter-xs">
+                      <button type="button" data-action-toast="Opened Employee Onboarding Agreement — Maya Lin." class="doc-action-btn h-7 px-gutter-sm rounded text-light-primary hover:bg-light-surface-container font-label text-label-md cursor-pointer" data-design-text-token="label-md">Open</button>
+                      <button type="button" aria-label="More actions for Employee Onboarding Agreement — Maya Lin" data-action-toast="Opened options for Employee Onboarding Agreement — Maya Lin." class="doc-action-btn h-7 w-7 inline-flex items-center justify-center rounded text-light-on-surface-variant hover:bg-light-surface-container cursor-pointer">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="1"></circle><circle cx="19" cy="12" r="1"></circle><circle cx="5" cy="12" r="1"></circle></svg>
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+
+                <!-- Row 2 -->
+                <tr data-status="In Review" class="doc-row hover:bg-light-surface-container-low transition-colors duration-state-change">
+                  <td class="py-gutter-md px-gutter-lg">
+                    <div class="flex items-center gap-gutter-sm">
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="text-light-on-surface-variant shrink-0" aria-hidden="true"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
+                      <span class="font-title text-title-sm text-light-on-surface" data-design-text-token="title-sm">NDA — Meridian Labs</span>
+                    </div>
+                  </td>
+                  <td class="py-gutter-md px-gutter-md">
+                    <span class="font-mono text-mono-sm text-light-on-surface-variant" data-design-text-token="mono-sm">DOCX</span>
+                  </td>
+                  <td class="py-gutter-md px-gutter-md">
+                    <span class="font-body text-body-sm text-light-on-surface-variant tabular-nums" data-design-text-token="body-sm">Dec 21, 2026</span>
+                  </td>
+                  <td class="py-gutter-md px-gutter-md">
+                    <span class="inline-flex items-center px-gutter-sm py-0.5 rounded-full bg-warning-container text-on-warning-container font-label text-label-sm" data-design-text-token="label-sm">In Review</span>
+                  </td>
+                  <td class="py-gutter-md px-gutter-md">
+                    <span class="font-body text-body-sm text-light-on-surface" data-design-text-token="body-sm">Marcus Chen</span>
+                  </td>
+                  <td class="py-gutter-md px-gutter-lg text-right">
+                    <div class="inline-flex items-center gap-gutter-xs">
+                      <button type="button" data-action-toast="Opened NDA — Meridian Labs." class="doc-action-btn h-7 px-gutter-sm rounded text-light-primary hover:bg-light-surface-container font-label text-label-md cursor-pointer" data-design-text-token="label-md">Open</button>
+                      <button type="button" aria-label="More actions for NDA — Meridian Labs" data-action-toast="Opened options for NDA — Meridian Labs." class="doc-action-btn h-7 w-7 inline-flex items-center justify-center rounded text-light-on-surface-variant hover:bg-light-surface-container cursor-pointer">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="1"></circle><circle cx="19" cy="12" r="1"></circle><circle cx="5" cy="12" r="1"></circle></svg>
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+
+                <!-- Row 3 -->
+                <tr data-status="Completed" class="doc-row hover:bg-light-surface-container-low transition-colors duration-state-change">
+                  <td class="py-gutter-md px-gutter-lg">
+                    <div class="flex items-center gap-gutter-sm">
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="text-light-on-surface-variant shrink-0" aria-hidden="true"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
+                      <span class="font-title text-title-sm text-light-on-surface" data-design-text-token="title-sm">Q1 Equity Grant Notice</span>
+                    </div>
+                  </td>
+                  <td class="py-gutter-md px-gutter-md">
+                    <span class="font-mono text-mono-sm text-light-on-surface-variant" data-design-text-token="mono-sm">PDF</span>
+                  </td>
+                  <td class="py-gutter-md px-gutter-md">
+                    <span class="font-body text-body-sm text-light-on-surface-variant tabular-nums" data-design-text-token="body-sm">Dec 19, 2026</span>
+                  </td>
+                  <td class="py-gutter-md px-gutter-md">
+                    <span class="inline-flex items-center px-gutter-sm py-0.5 rounded-full bg-success-container text-on-success-container font-label text-label-sm" data-design-text-token="label-sm">Completed</span>
+                  </td>
+                  <td class="py-gutter-md px-gutter-md">
+                    <span class="font-body text-body-sm text-light-on-surface" data-design-text-token="body-sm">Elena Vance</span>
+                  </td>
+                  <td class="py-gutter-md px-gutter-lg text-right">
+                    <div class="inline-flex items-center gap-gutter-xs">
+                      <button type="button" data-action-toast="Opened Q1 Equity Grant Notice." class="doc-action-btn h-7 px-gutter-sm rounded text-light-primary hover:bg-light-surface-container font-label text-label-md cursor-pointer" data-design-text-token="label-md">Open</button>
+                      <button type="button" aria-label="More actions for Q1 Equity Grant Notice" data-action-toast="Opened options for Q1 Equity Grant Notice." class="doc-action-btn h-7 w-7 inline-flex items-center justify-center rounded text-light-on-surface-variant hover:bg-light-surface-container cursor-pointer">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="1"></circle><circle cx="19" cy="12" r="1"></circle><circle cx="5" cy="12" r="1"></circle></svg>
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+
+                <!-- Row 4 -->
+                <tr data-status="Ready" class="doc-row hover:bg-light-surface-container-low transition-colors duration-state-change">
+                  <td class="py-gutter-md px-gutter-lg">
+                    <div class="flex items-center gap-gutter-sm">
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="text-light-on-surface-variant shrink-0" aria-hidden="true"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
+                      <span class="font-title text-title-sm text-light-on-surface" data-design-text-token="title-sm">Remote Stipend Policy</span>
+                    </div>
+                  </td>
+                  <td class="py-gutter-md px-gutter-md">
+                    <span class="font-mono text-mono-sm text-light-on-surface-variant" data-design-text-token="mono-sm">DOCX</span>
+                  </td>
+                  <td class="py-gutter-md px-gutter-md">
+                    <span class="font-body text-body-sm text-light-on-surface-variant tabular-nums" data-design-text-token="body-sm">Dec 18, 2026</span>
+                  </td>
+                  <td class="py-gutter-md px-gutter-md">
+                    <span class="inline-flex items-center px-gutter-sm py-0.5 rounded-full bg-highlight-insert text-on-highlight-insert font-label text-label-sm" data-design-text-token="label-sm">Ready</span>
+                  </td>
+                  <td class="py-gutter-md px-gutter-md">
+                    <span class="font-body text-body-sm text-light-on-surface" data-design-text-token="body-sm">Priya Nair</span>
+                  </td>
+                  <td class="py-gutter-md px-gutter-lg text-right">
+                    <div class="inline-flex items-center gap-gutter-xs">
+                      <button type="button" data-action-toast="Opened Remote Stipend Policy." class="doc-action-btn h-7 px-gutter-sm rounded text-light-primary hover:bg-light-surface-container font-label text-label-md cursor-pointer" data-design-text-token="label-md">Open</button>
+                      <button type="button" aria-label="More actions for Remote Stipend Policy" data-action-toast="Opened options for Remote Stipend Policy." class="doc-action-btn h-7 w-7 inline-flex items-center justify-center rounded text-light-on-surface-variant hover:bg-light-surface-container cursor-pointer">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="1"></circle><circle cx="19" cy="12" r="1"></circle><circle cx="5" cy="12" r="1"></circle></svg>
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <!-- Table Footer for Larger Collections -->
+            <div class="px-gutter-lg py-gutter-sm border-t border-light-outline-variant bg-light-surface-container-low flex items-center justify-between gap-gutter-md">
+              <span id="docs-count-label" class="font-body text-body-sm text-light-on-surface-variant tabular-nums" data-design-text-token="body-sm">Showing 4 of 24 documents</span>
+              <button type="button" id="btn-view-all-docs" class="font-label text-label-sm text-light-primary hover:underline cursor-pointer" data-design-text-token="label-sm">View all documents</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- SECTION 3 & 4: COMPACT TEMPLATES + RECENT ACTIVITY -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-gutter-xl pt-gutter-sm border-t border-light-outline-variant">
+
+          <!-- Frequently Used Templates -->
+          <section aria-labelledby="heading-templates" class="flex flex-col gap-gutter-sm">
+            <div class="flex items-center justify-between gap-gutter-sm">
+              <h2 id="heading-templates" class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">Templates</h2>
+              <a href="#templates" class="font-label text-label-md text-light-primary hover:underline" data-design-text-token="label-md">Browse all templates</a>
+            </div>
+
+            <div class="rounded bg-light-surface-container-lowest border border-light-outline-variant divide-y divide-light-outline-variant">
+              <div class="px-gutter-lg py-gutter-md flex items-center justify-between gap-gutter-md hover:bg-light-surface-container-low transition-colors duration-state-change">
+                <div class="flex flex-col gap-0.5 min-w-0">
+                  <span class="font-title text-title-sm text-light-on-surface" data-design-text-token="title-sm">Employee Onboarding</span>
+                  <span class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Standard offer letter, compensation schedule &amp; at-will terms</span>
+                </div>
+                <button type="button" data-action-toast="Started new draft from Employee Onboarding template." class="doc-action-btn h-7 px-gutter-sm rounded bg-light-surface-container-low border border-light-outline-variant text-light-on-surface hover:border-light-primary hover:text-light-primary font-label text-label-sm cursor-pointer shrink-0" data-design-text-token="label-sm">Use</button>
+              </div>
+
+              <div class="px-gutter-lg py-gutter-md flex items-center justify-between gap-gutter-md hover:bg-light-surface-container-low transition-colors duration-state-change">
+                <div class="flex flex-col gap-0.5 min-w-0">
+                  <span class="font-title text-title-sm text-light-on-surface" data-design-text-token="title-sm">Non-Disclosure Agreement</span>
+                  <span class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Mutual confidentiality &amp; proprietary information agreement</span>
+                </div>
+                <button type="button" data-action-toast="Started new draft from Non-Disclosure Agreement template." class="doc-action-btn h-7 px-gutter-sm rounded bg-light-surface-container-low border border-light-outline-variant text-light-on-surface hover:border-light-primary hover:text-light-primary font-label text-label-sm cursor-pointer shrink-0" data-design-text-token="label-sm">Use</button>
+              </div>
+
+              <div class="px-gutter-lg py-gutter-md flex items-center justify-between gap-gutter-md hover:bg-light-surface-container-low transition-colors duration-state-change">
+                <div class="flex flex-col gap-0.5 min-w-0">
+                  <span class="font-title text-title-sm text-light-on-surface" data-design-text-token="title-sm">Equity Grant Notice</span>
+                  <span class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">ISO/NSO option grant summary with vesting cliff schedule</span>
+                </div>
+                <button type="button" data-action-toast="Started new draft from Equity Grant Notice template." class="doc-action-btn h-7 px-gutter-sm rounded bg-light-surface-container-low border border-light-outline-variant text-light-on-surface hover:border-light-primary hover:text-light-primary font-label text-label-sm cursor-pointer shrink-0" data-design-text-token="label-sm">Use</button>
+              </div>
+            </div>
+          </section>
+
+          <!-- Recent Activity Stream (User vs. System Attribution) -->
+          <section aria-labelledby="heading-activity" class="flex flex-col gap-gutter-sm">
+            <div class="flex items-center justify-between gap-gutter-sm">
+              <h2 id="heading-activity" class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">Recent activity</h2>
+              <a href="#history" class="font-label text-label-md text-light-on-surface-variant hover:text-light-on-surface" data-design-text-token="label-md">View full log</a>
+            </div>
+
+            <div class="rounded bg-light-surface-container-lowest border border-light-outline-variant divide-y divide-light-outline-variant">
+              <!-- Activity 1 (User) -->
+              <div class="px-gutter-lg py-gutter-sm flex items-start justify-between gap-gutter-md">
+                <div class="flex items-start gap-gutter-sm min-w-0">
+                  <span class="mt-1.5 w-2 h-2 rounded-full bg-light-primary shrink-0" aria-hidden="true"></span>
+                  <div class="flex flex-col gap-0.5 min-w-0">
+                    <span class="font-label text-label-md text-light-on-surface" data-design-text-token="label-md">Elena Vance updated draft</span>
+                    <span class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Sections 2 and 3 in Employee Onboarding Agreement — Maya Lin (v1.4)</span>
+                  </div>
+                </div>
+                <span class="font-mono text-mono-sm text-light-on-surface-variant shrink-0 tabular-nums" data-design-text-token="mono-sm">2:11 PM</span>
+              </div>
+
+              <!-- Activity 2 (System) -->
+              <div class="px-gutter-lg py-gutter-sm flex items-start justify-between gap-gutter-md bg-light-surface-container-low/50">
+                <div class="flex items-start gap-gutter-sm min-w-0">
+                  <span class="mt-1.5 w-2 h-2 rounded-full bg-light-outline shrink-0" aria-hidden="true"></span>
+                  <div class="flex flex-col gap-0.5 min-w-0">
+                    <div class="flex items-center gap-gutter-xs">
+                      <span class="font-mono text-mono-sm text-light-on-surface-variant" data-design-text-token="mono-sm">System</span>
+                      <span class="font-label text-label-md text-light-on-surface" data-design-text-token="label-md">4 intake fields extracted</span>
+                    </div>
+                    <span class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Mapped from maya_lin_intake.pdf into Employee Onboarding Agreement — Maya Lin</span>
+                  </div>
+                </div>
+                <span class="font-mono text-mono-sm text-light-on-surface-variant shrink-0 tabular-nums" data-design-text-token="mono-sm">2:08 PM</span>
+              </div>
+
+              <!-- Activity 3 (User) -->
+              <div class="px-gutter-lg py-gutter-sm flex items-start justify-between gap-gutter-md">
+                <div class="flex items-start gap-gutter-sm min-w-0">
+                  <span class="mt-1.5 w-2 h-2 rounded-full bg-warning shrink-0" aria-hidden="true"></span>
+                  <div class="flex flex-col gap-0.5 min-w-0">
+                    <span class="font-label text-label-md text-light-on-surface" data-design-text-token="label-md">Marcus Chen uploaded source</span>
+                    <span class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Added meridian_labs_term_sheet.pdf to NDA — Meridian Labs</span>
+                  </div>
+                </div>
+                <span class="font-mono text-mono-sm text-light-on-surface-variant shrink-0 tabular-nums" data-design-text-token="mono-sm">Dec 21</span>
+              </div>
+
+              <!-- Activity 4 (User) -->
+              <div class="px-gutter-lg py-gutter-sm flex items-start justify-between gap-gutter-md">
+                <div class="flex items-start gap-gutter-sm min-w-0">
+                  <span class="mt-1.5 w-2 h-2 rounded-full bg-success shrink-0" aria-hidden="true"></span>
+                  <div class="flex flex-col gap-0.5 min-w-0">
+                    <span class="font-label text-label-md text-light-on-surface" data-design-text-token="label-md">Elena Vance finalized document</span>
+                    <span class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Locked Q1 Equity Grant Notice (v2.0) for candidate signature</span>
+                  </div>
+                </div>
+                <span class="font-mono text-mono-sm text-light-on-surface-variant shrink-0 tabular-nums" data-design-text-token="mono-sm">Dec 19</span>
+              </div>
+            </div>
+          </section>
+
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      var sidebar = document.getElementById('left-sidebar');
+      var mobileToggle = document.getElementById('mobile-nav-toggle');
+      var toast = document.getElementById('dashboard-toast');
+      var toastText = document.getElementById('dashboard-toast-text');
+      var searchInput = document.getElementById('doc-search-input');
+      var countLabel = document.getElementById('docs-count-label');
+      var currentFilter = 'all';
+
+      function showToast(msg) {
+        toastText.textContent = msg;
+        toast.hidden = false;
+        setTimeout(function () {
+          toast.hidden = true;
+        }, 2500);
+      }
+
+      if (mobileToggle && sidebar) {
+        mobileToggle.addEventListener('click', function () {
+          sidebar.classList.toggle('hidden');
+          sidebar.classList.toggle('flex');
+        });
+      }
+
+      function applyDocFilters() {
+        var query = searchInput ? searchInput.value.trim().toLowerCase() : '';
+        var visibleCount = 0;
+        document.querySelectorAll('.doc-row').forEach(function (row) {
+          var status = row.getAttribute('data-status');
+          var text = row.textContent.toLowerCase();
+          var matchesStatus = currentFilter === 'all' || status === currentFilter;
+          var matchesSearch = !query || text.indexOf(query) !== -1;
+          var show = matchesStatus && matchesSearch;
+          row.hidden = !show;
+          if (show) visibleCount += 1;
+        });
+        if (countLabel) {
+          countLabel.textContent = 'Showing ' + visibleCount + ' of 24 documents';
+        }
+      }
+
+      document.querySelectorAll('.doc-filter-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          currentFilter = btn.getAttribute('data-filter');
+          document.querySelectorAll('.doc-filter-btn').forEach(function (b) {
+            b.setAttribute('aria-selected', 'false');
+            b.className = 'doc-filter-btn h-6 px-gutter-sm rounded-sm text-light-on-surface-variant hover:text-light-on-surface font-label text-label-sm cursor-pointer';
+          });
+          btn.setAttribute('aria-selected', 'true');
+          btn.className = 'doc-filter-btn h-6 px-gutter-sm rounded-sm bg-light-primary text-light-on-primary font-label text-label-sm cursor-pointer';
+          applyDocFilters();
+        });
+      });
+
+      if (searchInput) {
+        searchInput.addEventListener('input', applyDocFilters);
+      }
+
+      document.querySelectorAll('.attention-row-btn, .doc-action-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var msg = btn.getAttribute('data-action-toast');
+          if (msg) showToast(msg);
+        });
+      });
+
+      var newArtifactBtn = document.getElementById('btn-sidebar-new-artifact');
+      var newArtifactMenu = document.getElementById('new-artifact-menu');
+      if (newArtifactBtn && newArtifactMenu) {
+        newArtifactBtn.addEventListener('click', function (e) {
+          e.stopPropagation();
+          var isHidden = newArtifactMenu.hidden;
+          newArtifactMenu.hidden = !isHidden;
+          newArtifactBtn.setAttribute('aria-expanded', String(isHidden));
+        });
+        document.addEventListener('click', function (e) {
+          if (!newArtifactMenu.hidden && !newArtifactMenu.contains(e.target) && e.target !== newArtifactBtn) {
+            newArtifactMenu.hidden = true;
+            newArtifactBtn.setAttribute('aria-expanded', 'false');
+          }
+        });
+      }
+
+      document.querySelectorAll('.new-artifact-option').forEach(function (opt) {
+        opt.addEventListener('click', function () {
+          if (newArtifactMenu && newArtifactBtn) {
+            newArtifactMenu.hidden = true;
+            newArtifactBtn.setAttribute('aria-expanded', 'false');
+          }
+          var msg = opt.getAttribute('data-action-toast');
+          if (msg) showToast(msg);
+        });
+      });
+
+      var viewAllPendingBtn = document.getElementById('btn-view-all-pending');
+      if (viewAllPendingBtn) {
+        viewAllPendingBtn.addEventListener('click', function () {
+          var expanded = viewAllPendingBtn.getAttribute('aria-expanded') === 'true';
+          var next = !expanded;
+          document.querySelectorAll('.pending-extra-row').forEach(function (row) {
+            row.hidden = !next;
+          });
+          viewAllPendingBtn.setAttribute('aria-expanded', String(next));
+          viewAllPendingBtn.textContent = next ? 'Show fewer' : 'View all pending';
+        });
+      }
+
+      var viewAllBtn = document.getElementById('btn-view-all-docs');
+      if (viewAllBtn) {
+        viewAllBtn.addEventListener('click', function () {
+          showToast('Loaded full workspace archive (24 documents).');
+        });
+      }
+    })();
+  </script>
+
+
+</body></html>
